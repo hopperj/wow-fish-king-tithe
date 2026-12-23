@@ -39,6 +39,40 @@ local function minimapButton()
     expect(mock.errors()).toEqual({})
 end
 
+@test("the Fish King's full title and story open from the tab and both commands")
+local function king()
+    local db = _G["GuildTitheDB"]
+    local lifetime, gifts = db.lifetime, #db.history
+    local before = #mock.printed()
+    mock.slash("/shrine king")
+    local panel = _G["GuildTithePanel"]
+    local page = panel.king
+    expect(page).toBeShown()
+    expect(panel.overview).never.toBeShown()
+    expect(page.heading).toHaveText("|cffffd68aWho is the Fish King?|r")
+    local title = table.concat({page.name:GetText(), page.realm:GetText(),
+        page.waters:GetText(), page.rank:GetText()}, " ")
+    expect(title).toBe("Fish King. King of all Fish, crustaceans, and invertebrates. Lord of the ocean, the sea, and the lake. First of his name.")
+    mock.click(panel.tabs.overview)
+    expect(page).never.toBeShown()
+    mock.click(panel.tabs.king)
+    expect(page).toBeShown()
+    expect(panel.tabs.king.caption).toHaveText("|cffffd68aThe Fish King|r")
+    mock.click(panel.goals)
+    expect(panel.motto).toHaveText("|cffaccacbEven the moon obeys him.|r")
+    mock.click(panel.goals)
+    mock.click(panel.tabs.settings)
+    mock.slash("/tithe king")
+    expect(page).toBeShown()
+    expect(panel.settings).never.toBeShown()
+    mock.slash("/tithe")
+    expect(panel).never.toBeShown()
+    expect(#mock.printed()).toBe(before)
+    expect(db.lifetime).toBe(lifetime)
+    expect(#db.history).toBe(gifts)
+    expect(mock.errors()).toEqual({})
+end
+
 @test("compare income totals and announce only the selected amount at the guild bank")
 local function compare()
     local base = GetMoney()

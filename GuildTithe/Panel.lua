@@ -7,6 +7,7 @@ local mottos = {
     overview = "The King demands his tithe.",
     donations = "Every coin buys a breath.",
     settings = "The Crown takes its cut.",
+    king = "Even the moon obeys him.",
     quiet = "The deep keeps its secrets.",
 }
 local descriptions = {
@@ -338,6 +339,47 @@ local function settings(page)
     end
 end
 
+local function king(page)
+    local function centered(parent, y, text, font)
+        local line = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+        line:SetPoint("CENTER", parent, "TOP", 0, -y)
+        line:SetText(text)
+        return line
+    end
+
+    rule(page, 12, 16, 137)
+    page.heading = centered(page, 16, gold .. "Who is the Fish King?|r", "GameFontNormalLarge")
+    rule(page, 371, 16, 137)
+
+    local court = block(page, 0, 38, width, 120)
+    gradient(court, "BACKGROUND", 0, "HORIZONTAL", CreateColor(0.04, 0.22, 0.23), CreateColor(0.03, 0.11, 0.14))
+    local frame = block(court, 8, 6, 108, 108)
+    gradient(frame, "BACKGROUND", 0, "VERTICAL", CreateColor(0.53, 0.29, 0.10), CreateColor(1, 0.77, 0.37))
+    local portrait = place(frame:CreateTexture(nil, "ARTWORK"), 2, 2, 104, 104)
+    portrait:SetTexture(art .. "FishKingTribute.tga")
+
+    local titles = block(court, 120, 0, 400, 120)
+    page.name = centered(titles, 23, "Fish King.", "GameFontNormalHuge")
+    page.realm = centered(titles, 51, "King of all Fish, crustaceans, and invertebrates.")
+    page.waters = centered(titles, 72, "Lord of the ocean, the sea, and the lake.")
+    page.rank = centered(titles, 98, "First of his name.", "GameFontNormal")
+
+    local story = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    story:SetPoint("TOPLEFT", 12, -173)
+    story:SetWidth(width - 24)
+    story:SetJustifyH("LEFT")
+    story:SetSpacing(4)
+    story:SetText("The port of Saltbell once paid its tithe one copper short. "
+        .. "With a flick of his fin, the King raised the sea above the city. "
+        .. "For seven days, whales cast shadows across the market square.")
+    label(page, 12, 246, "On the eighth day, the mayor brought the missing copper.")
+
+    local verdict = block(page, 0, 269, width, 45)
+    gradient(verdict, "BACKGROUND", 0, "VERTICAL", CreateColor(0.15, 0.025, 0.045), CreateColor(0.31, 0.05, 0.08))
+    rule(verdict, 0, 0, width)
+    centered(verdict, 23, gold .. "The King took the coin and let the sea fall.|r", "GameFontNormalLarge")
+end
+
 local function masthead()
     -- The full-width painting is stored at power-of-two texture dimensions.
     local scene = place(panel:CreateTexture(nil, "ARTWORK"), 4, 4, 540, 180)
@@ -397,10 +439,10 @@ local function build()
 
     panel.tabs = {}
     local function tab(name, title, index, render)
-        local b = place(CreateFrame("Button", nil, panel), 5 + index * 180, 185, 178, 36)
+        local b = place(CreateFrame("Button", nil, panel), 5 + index * 135, 185, 133, 36)
         fill(b, "BACKGROUND", 0, 0.042, 0.115, 0.132)
         b.active = gradient(b, "BORDER", 0, "VERTICAL", CreateColor(0.23, 0.025, 0.05), CreateColor(0.47, 0.065, 0.084))
-        b.edge = place(b:CreateTexture(nil, "ARTWORK"), 0, 34, 178, 2)
+        b.edge = place(b:CreateTexture(nil, "ARTWORK"), 0, 34, b:GetWidth(), 2)
         b.edge:SetColorTexture(0.93, 0.65, 0.27, 1)
         b.caption = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         b.caption:SetPoint("CENTER")
@@ -415,6 +457,7 @@ local function build()
     tab("overview", "The King's Ledger", 0, overview)
     tab("donations", "Blood Offerings", 1, donations)
     tab("settings", "Tithe Settings", 2, settings)
+    tab("king", "The Fish King", 3, king)
     local elapsed = 0
     panel:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
@@ -428,14 +471,16 @@ end
 function Tithe.refresh()
     if not panel or not panel:IsShown() then return end
     local db = GuildTitheDB
-    panel.motto:SetText(muted .. (Tithe.showGoals(db) and mottos[panel.view] or mottos.quiet) .. "|r")
+    local motto = (panel.view == "king" or Tithe.showGoals(db)) and mottos[panel.view] or mottos.quiet
+    panel.motto:SetText(muted .. motto .. "|r")
     panel.goals:SetChecked(Tithe.showGoals(db))
     panel.goals:SetEnabled(db.rate > 0)
     panel.goals:SetAlpha(db.rate > 0 and 1 or 0.5)
     panel.reminders:SetEnabled(Tithe.showGoals(db))
     panel.reminders:SetChecked(Tithe.showGoals(db) and db.reminders)
     panel.reminders:SetAlpha(Tithe.showGoals(db) and 1 or 0.5)
-    panel[panel.view]:update(db)
+    local page = panel[panel.view]
+    if page.update then page:update(db) end
 end
 
 function Tithe.open(view)

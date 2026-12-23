@@ -49,6 +49,7 @@ end
 
 local function help()
     say("/shrine opens the King's Ledger. /shrine offerings shows your Blood Offerings.")
+    say("Who is the Fish King? Type /shrine king to learn the fate of Saltbell.")
     say("Check the tides with /tithe daily, /tithe weekly or /tithe total.")
     say("Set the King's cut with /tithe rate 10. At 0%, no tithe is owed.")
     say("Choose what the King taxes with /tithe basis gross, net or loot.")
@@ -111,8 +112,8 @@ SlashCmdList.GUILDTITHE = function(text)
         Tithe.toggle()
     elseif action == "history" or action == "donations" or action == "offerings" then
         Tithe.open("donations")
-    elseif action == "settings" then
-        Tithe.open("settings")
+    elseif action == "settings" or action == "king" then
+        Tithe.open(action)
     elseif action == "status" then
         for _, scope in ipairs(Tithe.scopes) do status(scope) end
     elseif Tithe.periodNames[action] then

@@ -1,6 +1,6 @@
 # How the addon works
 
-The [original artwork and prompts](artwork/README.md) live outside the install folder. The ZIP includes both [WoW TGA textures](https://warcraft.wiki.gg/wiki/TGA_files) in `GuildTithe/Art`.
+The [artwork notes](artwork/README.md) live outside the install folder. The ZIP includes three [WoW TGA textures](https://warcraft.wiki.gg/wiki/TGA_files) in `GuildTithe/Art`.
 
 [GuildTithe.toc](../GuildTithe/GuildTithe.toc) targets Forever interface `16001` and declares [per-character saved variables](https://warcraft.wiki.gg/wiki/Saved_Variables). [GuildTithe.lua](../GuildTithe/GuildTithe.lua) reads the initial [wallet balance](https://warcraft.wiki.gg/wiki/GetMoney) at login. [PLAYER_MONEY](https://warcraft.wiki.gg/wiki/PLAYER_MONEY) reports a change without an amount or source. Comparing balances can miss offsetting transactions in the same update.
 
@@ -26,4 +26,4 @@ The repository ZIP uses [archive rules](../.gitattributes) to omit development f
 git archive --format=zip --output=GuildTithe.zip HEAD GuildTithe
 ```
 
-Extract the archive into an empty directory. Check that `GuildTithe/GuildTithe.toc` sits directly inside the addon folder and that every Lua file listed in the manifest and both textures are present.
+Extract the archive into an empty directory. Check that `GuildTithe/GuildTithe.toc` sits directly inside the addon folder and that every Lua file listed in the manifest and all three textures are present.

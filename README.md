@@ -37,6 +37,14 @@ For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, an
 
 ![The King's Ledger showing sample daily, weekly and total figures](https://raw.githubusercontent.com/hopperj/wow-tithe/main/docs/screenshots/overview.png)
 
+## Who is the Fish King?
+
+**Fish King. King of all Fish, crustaceans, and invertebrates. Lord of the ocean, the sea, and the lake. First of his name.**
+
+At his coronation, the moon surrendered the tides. A million crabs struck their claws against the seabed, and the bells of every drowned city rang.
+
+Open **The Fish King** tab or type `/shrine king` to learn [what happened to Saltbell](https://github.com/hopperj/wow-tithe/blob/main/docs/addon-description.md#who-is-the-fish-king) when the city paid one copper short.
+
 ## Quick commands
 
 | Command | What it does |
@@ -44,7 +52,8 @@ For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, an
 | `/shrine` or `/tithe` | Open or close the panel |
 | `/shrine offerings` | View donations |
 | `/shrine settings` | Change the rate or income basis |
+| `/shrine king` | Read the Fish King's full title and the fate of Saltbell |
 | `/shrine status` | Show your three totals privately |
 | `/shrine help` | List common commands |
 
-**Version 0.7.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-tithe/blob/main/docs/development.md)
+**Version 0.8.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-tithe/blob/main/docs/development.md)

@@ -2,7 +2,7 @@
 ## Title: The Fish King's Blood Shrine
 ## Notes: The Fish King demands his tithe. Track gold, tribute and guild bank deposits privately. Click his crown or type /tithe.
 ## IconTexture: Interface\AddOns\GuildTithe\Art\FishKing.tga
-## Version: 0.7.0
+## Version: 0.8.0
 ## SavedVariablesPerCharacter: GuildTitheDB
 
 Ledger.lua

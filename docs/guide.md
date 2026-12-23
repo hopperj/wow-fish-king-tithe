@@ -38,6 +38,12 @@ Deposit gold normally through the bank dialog or drag coins into the guild bank.
 
 If a gift is missing, check **Blood Offerings** before adding it with `/tithe paid 2g 5s`. This records a manual entry at the time of the correction. It can reclassify up to the amount in **Other costs**. During the bank visit the addon blocks manual entries matching a pending or automatically counted deposit.
 
+## Who is the Fish King?
+
+Open **The Fish King** or type `/shrine king` to see the crowned tyrant and read the fate of Saltbell. You can visit this page with the balance hidden. Reading the story leaves your ledger unchanged.
+
+![The Fish King's portrait, full title and the legend of Saltbell](screenshots/king.png)
+
 ## How income works
 
 **Class spell training comes out of earnings before your rate applies.** Earn 10g and spend 2g learning a class spell, and the shrine uses 8g. At 10%, that gives you a tithe of **80s**. A 30s bank offering brings the remaining tithe to **50s**.
@@ -64,6 +70,7 @@ All commands work with either `/shrine` or `/tithe`.
 | --- | --- |
 | `/shrine` | Open or close the panel |
 | `/shrine offerings` | Open the offering history |
+| `/shrine king` | Open the Fish King's story |
 | `/tithe donations` or `/tithe settings` | Open that tab |
 | `/tithe status` | Show all three periods privately |
 | `/tithe daily`, `/tithe weekly`, `/tithe total` | Show one period |

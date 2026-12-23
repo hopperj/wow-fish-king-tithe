@@ -1,11 +1,13 @@
 # Blood Shrine artwork
 
-The built-in image generation tool created the two original PNGs. The addon uses uncompressed, 24-bit TGA textures with power-of-two dimensions. The panel draws the banner at its original 3:1 aspect ratio.
+The built-in image generation tool created the artwork. The addon uses uncompressed, 24-bit TGA textures with power-of-two dimensions. The panel draws the banner at its original 3:1 aspect ratio.
 
 | Artwork | Source | In-game texture |
 | --- | --- | --- |
 | Shrine banner | [BloodShrine.png](BloodShrine.png) | [BloodShrine.tga](../../GuildTithe/Art/BloodShrine.tga) |
 | Crowned Fish King | [FishKing.png](FishKing.png) | [FishKing.tga](../../GuildTithe/Art/FishKing.tga) |
+
+The [tribute portrait](../../GuildTithe/Art/FishKingTribute.tga) appears on **The Fish King** tab. It shows the King biting a gold coin. The minimap still uses the original crowned portrait.
 
 ## Banner prompt
 
