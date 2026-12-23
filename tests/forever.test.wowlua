@@ -6,6 +6,34 @@ local function sendLoot(text, id)
         "", 0, false, false, false, false, {})
 end
 
+@test("the Fish King minimap button and /tithe toggle the same window")
+local function minimapButton()
+    local button = _G["GuildTitheMinimapButton"]
+    expect(button).toBeShown()
+    expect(button:GetParent() == _G["Minimap"]).toBe(true)
+    local before = #mock.printed()
+    button:GetScript("OnEnter")(button)
+    expect(_G["GameTooltip"]).toBeShown()
+    button:GetScript("OnLeave")(button)
+    expect(_G["GameTooltip"]).never.toBeShown()
+    mock.click(button)
+    local panel = _G["GuildTithePanel"]
+    expect(panel.overview).toBeShown()
+    mock.slash("/tithe")
+    expect(panel).never.toBeShown()
+    mock.slash("/tithe")
+    mock.click(button)
+    expect(panel).never.toBeShown()
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    expect(_G["GuildTitheMinimapButton"] == button).toBe(true)
+    mock.click(button)
+    expect(panel).toBeShown()
+    mock.click(button)
+    expect(panel).never.toBeShown()
+    expect(#mock.printed()).toBe(before)
+    expect(mock.errors()).toEqual({})
+end
+
 @test("compare income totals and announce only the selected amount at the guild bank")
 local function compare()
     local base = GetMoney()
@@ -428,5 +456,29 @@ local function training()
     expect(_G["GuildTitheDB"].training).toBe(0)
     mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", visit)
     for _, restore in ipairs(original) do restore() end
+    expect(mock.errors()).toEqual({})
+end
+
+@test("dragging the minimap button saves its position independently of the ledger")
+local function minimapDrag()
+    local button, map = _G["GuildTitheMinimapButton"], _G["Minimap"]
+    local panel = _G["GuildTithePanel"]
+    if panel and panel:IsShown() then mock.slash("/tithe") end
+    local getCursor = _G["GetCursorPosition"]
+    local cx, cy = map:GetCenter()
+    local scale = map:GetEffectiveScale()
+    _G["GetCursorPosition"] = function() return cx * scale, (cy - 200) * scale end
+    button:GetScript("OnDragStart")(button, "LeftButton")
+    button:GetScript("OnUpdate")(button, 0.016)
+    button:GetScript("OnDragStop")(button)
+    _G["GetCursorPosition"] = getCursor
+    expect(button:GetScript("OnUpdate") == nil).toBe(true)
+    local angle = _G["GuildTitheDB"].minimapAngle
+    expect(math.abs(angle + math.pi / 2) < 0.001).toBe(true)
+    local _, _, _, x, y = button:GetPoint()
+    expect(math.abs(x) < 0.1 and y < 0).toBe(true)
+    if panel then expect(panel).never.toBeShown() end
+    mock.slash("/shrine reset confirm")
+    expect(_G["GuildTitheDB"].minimapAngle).toBe(angle)
     expect(mock.errors()).toEqual({})
 end

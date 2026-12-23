@@ -2,7 +2,9 @@
 
 [Installation](../README.md#install-or-update) · [Income](#how-income-works) · [Commands](#commands)
 
-Type `/shrine` or `/tithe` to open the panel. Drag it to move it or press Escape to close it.
+Click the **crowned Fish King** on the minimap to open or close the panel. The icon starts on the lower-left edge. Drag it around the rim to choose a spot for this character. Your choice survives goal resets and new tracking periods.
+
+You can also type `/shrine` or `/tithe`. Drag the panel to move it or press Escape to close it.
 
 ![The Shrine with sample daily, weekly and total figures](screenshots/overview.png)
 

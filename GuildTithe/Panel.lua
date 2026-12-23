@@ -437,3 +437,67 @@ end
 function Tithe.toggle()
     if panel and panel:IsShown() then panel:Hide() else Tithe.open("overview") end
 end
+
+-- Keep the launcher independent of the ledger panel so the panel can still
+-- be created on the first click. Save the angle, not screen coordinates.
+local launcher
+local function positionLauncher()
+    local angle = GuildTitheDB.minimapAngle or math.rad(195)
+    local x = (Minimap:GetWidth() / 2 + 6) * math.cos(angle)
+    local y = (Minimap:GetHeight() / 2 + 6) * math.sin(angle)
+    launcher:ClearAllPoints()
+    launcher:SetPoint("CENTER", Minimap, "CENTER", x, y)
+end
+
+local function dragLauncher()
+    local cx, cy = Minimap:GetCenter()
+    if not cx or not cy then return end
+    local x, y = GetCursorPosition()
+    local scale = Minimap:GetEffectiveScale()
+    GuildTitheDB.minimapAngle = math.atan2(y / scale - cy, x / scale - cx)
+    positionLauncher()
+end
+
+local function stopDragging(self)
+    self:SetScript("OnUpdate", nil)
+end
+
+function Tithe.initMinimap()
+    if launcher or not Minimap then return end
+    launcher = CreateFrame("Button", "GuildTitheMinimapButton", Minimap)
+    launcher:SetSize(32, 32)
+    launcher:SetFrameStrata("MEDIUM")
+    launcher:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+    launcher:EnableMouse(true)
+    launcher:RegisterForClicks("LeftButtonUp")
+    launcher:RegisterForDrag("LeftButton")
+
+    local icon = launcher:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("CENTER")
+    icon:SetSize(25, 25)
+    icon:SetTexture(art .. "FishKing.tga")
+    icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    local ring = launcher:CreateTexture(nil, "OVERLAY")
+    ring:SetPoint("TOPLEFT")
+    ring:SetSize(54, 54)
+    ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    launcher:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+
+    launcher:SetScript("OnClick", Tithe.toggle)
+    launcher:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("The Fish King's Blood Shrine")
+        GameTooltip:AddLine("Click to open or close the shrine.", 1, 1, 1)
+        GameTooltip:AddLine("Drag to move around the minimap.", 0.65, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    launcher:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    launcher:SetScript("OnDragStart", function(self)
+        GameTooltip:Hide()
+        self:SetScript("OnUpdate", dragLauncher)
+    end)
+    launcher:SetScript("OnDragStop", stopDragging)
+    launcher:SetScript("OnHide", stopDragging)
+    Minimap:HookScript("OnSizeChanged", positionLauncher)
+    positionLauncher()
+end

@@ -10,7 +10,7 @@ A World of Warcraft Forever addon that tracks your gold and guild bank donations
 
 1. Quit WoW Forever. Download the ZIP above or choose **Code → Download ZIP** on GitHub.
 2. Unzip it and open `wow-tithe-main`. Copy **only the `GuildTithe` folder** into `World of Warcraft/_forever_/Interface/AddOns/`. Keep its name and everything inside it. When updating, replace the previous `GuildTithe` folder.
-3. At character selection, enable **The Fish King's Blood Shrine** under **AddOns**. Log in and type **`/shrine`**.
+3. At character selection, enable **The Fish King's Blood Shrine** under **AddOns**. Log in and click the **crowned Fish King** on the lower-left edge of your minimap or type **`/tithe`**.
 
 If the addon doesn't appear, check that the folder looks like this. Extra folders such as `wow-tithe-main` or a second `GuildTithe` between `AddOns` and the manifest will prevent WoW from finding it.
 
@@ -26,6 +26,8 @@ World of Warcraft/
 ```
 
 ## Your first offering
+
+Click the Fish King to open or close the shrine. Drag the icon around the minimap if it covers another button. Its position is saved for each character.
 
 Open **Settings** to choose a percentage and compare gross income, net income, and loot plus quests. The default is **10% of gross income**. Class spell costs come out before the percentage applies. Earn 10g and spend 2g learning a class spell, and your goal is 80s.
 
@@ -45,4 +47,4 @@ Turn off **Show goals** to keep just the earnings and donation history. Bank rem
 | `/shrine status` | Show your three totals privately |
 | `/shrine help` | List common commands |
 
-**Version 0.5.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-tithe/blob/main/docs/development.md)
+**Version 0.6.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-tithe/blob/main/docs/development.md)

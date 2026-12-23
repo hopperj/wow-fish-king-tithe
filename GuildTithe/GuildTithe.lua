@@ -80,6 +80,7 @@ function Tithe.change(action, value)
             local fresh = Tithe.newLedger()
             fresh.rate, fresh.basis = db.rate, db.basis
             fresh.reminders, fresh.hideGoals = db.reminders, db.hideGoals
+            fresh.minimapAngle = db.minimapAngle
             fresh.history, fresh.lifetime = db.history, db.lifetime
             Tithe.clearRequests()
             GuildTitheDB = fresh
@@ -137,7 +138,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, ...)
             Tithe.prepare(GuildTitheDB)
         else
             GuildTitheDB = Tithe.newLedger()
-            say("Welcome to the Fish King's Blood Shrine. Type /shrine to see your offerings.")
+            say("Welcome to the Fish King's Blood Shrine. Click the Fish King on your minimap or type /shrine.")
         end
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_MONEY")
@@ -158,6 +159,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, ...)
         local previous = balance
         balance = Tithe.observe(db, balance, current)
         if previous then Tithe.walletChanged(previous - current) end
+        if event == "PLAYER_ENTERING_WORLD" then Tithe.initMinimap() end
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
         Tithe.setInteraction(arg1, true)
         if arg1 == Enum.PlayerInteractionType.GuildBanker then
