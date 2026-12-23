@@ -14,7 +14,7 @@ The [original artwork and prompts](artwork/README.md) live outside the install f
 
 Run `lua5.1 tests/ledger.lua` for the calculation and upgrade checks. With [wowlua](https://wowlua.dev/docs/guide/testing), Python 3 and Forever installed, run `sh tests/run-forever.sh` for the UI and event tests. The screenshots use simulated donations in wowlua 0.13.18 with the UI from Forever 1.60.1.71542.
 
-For a live check, compare **Settings** before and after learning a class spell. **Class spells** should increase by the price, **Other costs** should stay the same and all three income figures should fall by that price. Your next bank deposit should appear once in **Offerings** and reduce each remaining goal. Run `/reload` and verify that the same entry and totals remain.
+For a live check, compare **Tithe Settings** before and after learning a class spell. **Class spells** should increase by the price, **Other costs** should stay the same and all three income figures should fall by that price. Your next bank deposit should appear once in **Blood Offerings** and reduce each outstanding tithe. Run `/reload` and verify that the same entry and totals remain.
 
 ## Packaging
 

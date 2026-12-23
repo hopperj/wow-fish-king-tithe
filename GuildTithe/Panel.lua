@@ -3,10 +3,16 @@ local panel
 local width, pageSize = 520, 6
 local art = "Interface\\AddOns\\GuildTithe\\Art\\"
 local gold, mint, muted = "|cffffd68a", "|cffa1e5c5", "|cffaccacb"
+local mottos = {
+    overview = "The King demands his tithe.",
+    donations = "Every coin buys a breath.",
+    settings = "The Crown takes its cut.",
+    quiet = "The deep keeps its secrets.",
+}
 local descriptions = {
-    gross = "Coins received minus class spell costs and any transfers you exclude.",
-    net = "Coins received minus excluded transfers, class spells and other costs. Offerings count separately.",
-    loot = "Your share of looted coins plus quest rewards, minus class spell costs.",
+    gross = "The King taxes every coin in your net, less class spell costs and any transfers you exclude.",
+    net = "The King taxes what remains after excluded transfers, class spells and other costs. Tribute counts separately.",
+    loot = "The King taxes your share of looted coins and quest rewards, less class spell costs.",
 }
 
 local function fill(parent, layer, inset, r, g, b, a)
@@ -85,15 +91,15 @@ local function overview(page)
     fill(crest, "BACKGROUND", 0, 0.69, 0.48, 0.23)
     local icon = place(crest:CreateTexture(nil, "ARTWORK"), 1, 1, 50, 50)
     icon:SetTexture(art .. "FishKing.tga")
-    label(banner, 76, 21, gold .. "Lifetime offerings|r")
+    label(banner, 76, 21, gold .. "Lifetime tribute to the Crown|r")
     page.lifetime = label(banner, 76, 46, "", "GameFontNormalLarge")
     page.goalLabel = label(banner, 504, 19, "", nil, true)
     page.goal = label(banner, 504, 46, "", nil, true)
 
-    label(page, 12, 98, "Period", "GameFontNormal")
-    page.earned = label(page, 197, 98, "Earned", "GameFontNormal", true)
-    page.donated = label(page, 321, 98, "Offered", "GameFontNormal", true)
-    page.toGoal = label(page, 440, 98, "To goal", "GameFontNormal", true)
+    label(page, 12, 98, "Tide", "GameFontNormal")
+    page.earned = label(page, 197, 98, "Your catch", "GameFontNormal", true)
+    page.donated = label(page, 321, 98, "Tribute paid", "GameFontNormal", true)
+    page.toGoal = label(page, 440, 98, "Tithe owed", "GameFontNormal", true)
     page.rows = {}
     for i, name in ipairs(Tithe.scopes) do
         local row = block(page, 0, 113 + (i - 1) * 42, width, 40)
@@ -107,9 +113,10 @@ local function overview(page)
     end
 
     page.footer = block(page, 0, 249, width, 71)
-    label(page.footer, 12, 16, "Each offering counts toward all three periods.")
-    label(page.footer, 12, 43, muted .. "Daily and weekly figures follow WoW resets.|r")
-    page.all = button(page.footer, 384, 15, 130, "Reset all goals", function() Tithe.askReset("all") end)
+    page.decree = label(page.footer, 12, 11, "", "GameFontNormal")
+    label(page.footer, 12, 34, "One payment counts toward all three tides.")
+    label(page.footer, 12, 54, muted .. "Daily and weekly tides follow WoW resets.|r", "GameFontHighlightSmall")
+    page.all = button(page.footer, 384, 19, 130, "Reset all tithes", function() Tithe.askReset("all") end)
 
     local confirm = block(page, 0, 249, width, 69)
     page.confirm = confirm
@@ -129,7 +136,7 @@ local function overview(page)
     function page:update(db)
         local visible = Tithe.showGoals(db)
         self.lifetime:SetText(mint .. Tithe.money(db.lifetime) .. "|r")
-        self.goalLabel:SetText(muted .. (visible and "Personal goal" or "Income basis") .. "|r")
+        self.goalLabel:SetText(muted .. (visible and "The King's cut" or "What fills your net") .. "|r")
         local basis = Tithe.labels[db.basis]
         self.goal:SetText(visible and (Tithe.rateText(db) .. "% of " .. basis:lower()) or basis)
         self.toGoal:SetShown(visible)
@@ -144,21 +151,33 @@ local function overview(page)
             columns(self.earned, self.donated, 98)
             for _, row in pairs(self.rows) do columns(row.income, row.given, 20) end
         end
+        local totalOwed
         for name, row in pairs(self.rows) do
             local p = Tithe.period(db, name)
+            local owed = Tithe.due(db, nil, name)
+            if name == "total" then totalOwed = owed end
             row.income:SetText(Tithe.money(Tithe.income(p, db.basis)))
             row.given:SetText(mint .. Tithe.money(p.paid) .. "|r")
             row.due:SetShown(visible)
-            row.due:SetText(Tithe.money(Tithe.due(db, nil, name)))
+            row.due:SetText(Tithe.money(owed))
             row.reset:SetShown(visible)
+        end
+        if not visible then
+            self.decree:SetText('"Even the sharks bow to my crown."')
+        elseif totalOwed > 0 then
+            self.decree:SetText('"Pay my tithe in gold, or pay it in scales."')
+        elseif db.paid > 0 then
+            self.decree:SetText('"You may keep your gills. For now."')
+        else
+            self.decree:SetText('"I own the sea. You fish by my leave."')
         end
         self.all:SetShown(visible)
         self.footer:SetShown(not self.pending)
         self.confirm:SetShown(self.pending ~= nil)
         if self.pending then
-            local which = self.pending == "all" and "all goals" or "your " .. self.pending .. " goal"
-            confirm.title:SetText("Reset " .. which .. " from now?")
-            confirm.note:SetText("Your earnings and offerings stay the same.")
+            local which = self.pending == "all" and "all tithes" or "your " .. self.pending .. " tithe"
+            confirm.title:SetText("Reset " .. which .. "?")
+            confirm.note:SetText("A royal pardon. Your earnings and payments stay.")
         end
     end
 end
@@ -166,12 +185,17 @@ end
 local function donations(page)
     local sources = { bank = "Guild bank", manual = "Manual entry", earlier = "Previous total" }
     page.number = 1
-    label(page, 10, 20, gold .. "Lifetime offerings|r", "GameFontNormalLarge")
+    label(page, 10, 20, gold .. "Lifetime tribute to the Crown|r", "GameFontNormalLarge")
     page.lifetime = label(page, 510, 20, "", "GameFontNormalLarge", true)
     label(page, 12, 59, "Date and local time", "GameFontNormal")
     label(page, 220, 59, "Source", "GameFontNormal")
-    label(page, 506, 59, "Offered", "GameFontNormal", true)
-    page.empty = label(page, 12, 105, muted .. "The waters are still. Your first guild bank deposit will appear here.|r")
+    label(page, 506, 59, "Tribute paid", "GameFontNormal", true)
+    page.empty = block(page, 0, 76, width, 202)
+    page.summons = page.empty:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    page.summons:SetPoint("CENTER", 0, 22)
+    local invitation = page.empty:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    invitation:SetPoint("CENTER", 0, -8)
+    invitation:SetText(muted .. "Your guild bank deposits appear here as tribute.|r")
     page.entries = {}
     for i = 1, pageSize do
         local row = block(page, 0, 76 + (i - 1) * 34, width, 32)
@@ -181,24 +205,26 @@ local function donations(page)
         row.amount = label(row, 506, 16, "", nil, true)
         page.entries[i] = row
     end
-    page.prev = button(page, 6, 291, 95, "Newer", function()
+    page.prev = button(page, 6, 291, 108, "Newer scroll", function()
         page.number = page.number - 1
         Tithe.refresh()
     end)
-    page.next = button(page, 419, 291, 95, "Older", function()
+    page.next = button(page, 406, 291, 108, "Older scroll", function()
         page.number = page.number + 1
         Tithe.refresh()
     end)
-    page.count = label(page, 220, 304, "")
+    page.count = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    page.count:SetPoint("TOP", 0, -297)
     function page:update(db)
         local n = #db.history
         local pages = math.max(1, math.ceil(n / pageSize))
         self.number = math.min(pages, math.max(1, self.number))
         self.lifetime:SetText(mint .. Tithe.money(db.lifetime) .. "|r")
         self.empty:SetShown(n == 0)
+        self.summons:SetText(Tithe.showGoals(db) and '"Must I send the eels to collect?"' or "The Blood Shrine lies still.")
         self.prev:SetEnabled(self.number > 1)
         self.next:SetEnabled(self.number < pages)
-        self.count:SetText(("Page %d of %d"):format(self.number, pages))
+        self.count:SetText(("Scroll %d of %d"):format(self.number, pages))
         for i, row in ipairs(self.entries) do
             local entry = db.history[n - (self.number - 1) * pageSize - i + 1]
             row:SetShown(entry ~= nil)
@@ -212,14 +238,14 @@ local function donations(page)
 end
 
 local function settings(page)
-    local hint = "Choose an income row. Set the rate to 0% to track offerings only."
+    local hint = "Choose what the King taxes. At 0%, no tithe is owed."
     local message = label(page, 10, 52, muted .. hint .. "|r")
     local function apply(action, value)
         local problem = Tithe.change(action, value)
         message:SetText((problem and gold or muted) .. (problem or hint) .. "|r")
         return not problem
     end
-    label(page, 10, 18, gold .. "Offering rate|r", "GameFontNormalLarge")
+    label(page, 10, 18, gold .. "The King's tithe|r", "GameFontNormalLarge")
     page.rate = input(page, 300, 6, 65, 6)
     label(page, 373, 18, "%")
     local function setRate()
@@ -234,9 +260,9 @@ local function settings(page)
         box:SetText(Tithe.rateText(GuildTitheDB))
     end)
     page.apply = button(page, 402, 5, 108, "Set rate", setRate)
-    label(page, 12, 83, "Income basis", "GameFontNormal")
-    label(page, 320, 83, "Total earned", "GameFontNormal", true)
-    page.goalLabel = label(page, 506, 83, "To total goal", "GameFontNormal", true)
+    label(page, 12, 83, "Tithe basis", "GameFontNormal")
+    label(page, 320, 83, "Total catch", "GameFontNormal", true)
+    page.goalLabel = label(page, 506, 83, "Total owed", "GameFontNormal", true)
     page.rows = {}
     for i, basis in ipairs(Tithe.bases) do
         local row = place(CreateFrame("Button", nil, page), 0, 98 + (i - 1) * 32, width, 31)
@@ -261,14 +287,14 @@ local function settings(page)
         label(page, x, y, muted .. name .. "|r")
         page.details[field] = label(page, x + 228, y, "", nil, true)
     end
-    detail("received", "Received", 12, 209)
-    detail("spent", "Spent", 278, 209)
+    detail("received", "Gold in", 12, 209)
+    detail("spent", "Gold out", 278, 209)
     detail("loot", "Loot", 12, 230)
     detail("training", "Class spells", 278, 230)
     detail("quests", "Quests", 12, 251)
     detail("expenses", "Other costs", 278, 251)
     detail("excluded", "Excluded", 12, 272)
-    detail("paid", "Offered", 278, 272)
+    detail("paid", "Tribute paid", 278, 272)
 
     page.amount = input(page, 16, 291, 116, 20)
     local function correct(action)
@@ -281,8 +307,8 @@ local function settings(page)
     page.spells = button(page, 288, 290, 122, "Mark spell cost", function() correct("spells") end)
     page.spells:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Missed a class spell?")
-        GameTooltip:AddLine("Class training counts automatically. If a cost is missing, enter its price, such as 2g 5s, to move it from Other costs to Class spells.", 1, 1, 1, true)
+        GameTooltip:SetText("Did a spell slip through the net?")
+        GameTooltip:AddLine("The shrine tracks class training automatically. Enter a missed price, such as 2g 5s, to move it from Other costs to Class spells.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     page.spells:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -339,7 +365,7 @@ local function masthead()
             facet:SetColorTexture(0.84 - y * 0.06, 0.06, 0.12, 1)
         end
     end
-    inscription(138, "Give as the tide allows.", "GameFontHighlight", muted)
+    panel.motto = inscription(138, "", "GameFontHighlight", muted)
     rule(panel, 4, 184, 540)
 end
 
@@ -365,9 +391,9 @@ local function build()
     close:SetPoint("TOPRIGHT", -4, -4)
     close:SetScript("OnClick", function() panel:Hide() end)
     rule(panel, 14, 557, width)
-    panel.goals = check(18, "Show goals", "goals")
-    panel.reminders = check(150, "Bank reminders", "reminders")
-    label(panel, 525, 577, muted .. "Private ledger|r", "GameFontHighlightSmall", true)
+    panel.goals = check(18, "Show tithe owed", "goals")
+    panel.reminders = check(178, "Bank reminders", "reminders")
+    label(panel, 525, 577, muted .. "Sealed in blood|r", "GameFontHighlightSmall", true)
 
     panel.tabs = {}
     local function tab(name, title, index, render)
@@ -386,9 +412,9 @@ local function build()
         render(panel[name])
         panel[name]:Hide()
     end
-    tab("overview", "The Shrine", 0, overview)
-    tab("donations", "Offerings", 1, donations)
-    tab("settings", "Settings", 2, settings)
+    tab("overview", "The King's Ledger", 0, overview)
+    tab("donations", "Blood Offerings", 1, donations)
+    tab("settings", "Tithe Settings", 2, settings)
     local elapsed = 0
     panel:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
@@ -402,6 +428,7 @@ end
 function Tithe.refresh()
     if not panel or not panel:IsShown() then return end
     local db = GuildTitheDB
+    panel.motto:SetText(muted .. (Tithe.showGoals(db) and mottos[panel.view] or mottos.quiet) .. "|r")
     panel.goals:SetChecked(Tithe.showGoals(db))
     panel.goals:SetEnabled(db.rate > 0)
     panel.goals:SetAlpha(db.rate > 0 and 1 or 0.5)
@@ -487,8 +514,9 @@ function Tithe.initMinimap()
     launcher:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("The Fish King's Blood Shrine")
-        GameTooltip:AddLine("Click to open or close the shrine.", 1, 1, 1)
-        GameTooltip:AddLine("Drag to move around the minimap.", 0.65, 0.8, 0.8)
+        GameTooltip:AddLine('"I own the sea. You fish by my leave."', 1, 0.75, 0.4)
+        GameTooltip:AddLine("Click to open or close the King's Ledger.", 1, 1, 1)
+        GameTooltip:AddLine("Drag the Fish King around the minimap.", 0.65, 0.8, 0.8)
         GameTooltip:Show()
     end)
     launcher:SetScript("OnLeave", function() GameTooltip:Hide() end)

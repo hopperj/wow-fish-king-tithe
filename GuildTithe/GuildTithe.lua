@@ -31,30 +31,33 @@ function Tithe.showGoals(db)
     return not db.hideGoals and db.rate > 0
 end
 
-local function status(scope)
+local function status(scope, atBank)
     local db = GuildTitheDB
     scope = scope or "total"
     local donated = Tithe.money(Tithe.period(db, scope).paid)
-    local line = Tithe.periodNames[scope] .. "  •  " .. donated .. " offered"
+    local line = Tithe.periodNames[scope] .. "  •  " .. donated .. " tribute paid"
     if Tithe.showGoals(db) then
-        line = line .. "  •  " .. Tithe.money(Tithe.due(db, nil, scope)) .. " to your goal"
+        line = line .. "  •  " .. Tithe.money(Tithe.due(db, nil, scope)) .. " tithe owed"
+        if atBank then line = "The Fish King demands his tithe.  " .. line end
     end
     say(line)
 end
 
 function Tithe.announceDeposit(amount)
-    say("Your offering of " .. Tithe.money(amount) .. " reached the guild bank. May your nets be full.")
+    say("The guild bank received " .. Tithe.money(amount) .. " in tribute. The Fish King bares his teeth.")
 end
 
 local function help()
-    say("/shrine opens the Fish King's Blood Shrine. /shrine offerings shows your gifts.")
-    say("/tithe daily, /tithe weekly and /tithe total show your personal totals.")
-    say("Choose your rate with /tithe rate 10 and your income with /tithe basis gross, net or loot.")
-    say("/tithe reminders on or off controls private guild bank reminders.")
-    say("Deposits count automatically. /tithe paid 2g5s corrects a missed gift.")
+    say("/shrine opens the King's Ledger. /shrine offerings shows your Blood Offerings.")
+    say("Check the tides with /tithe daily, /tithe weekly or /tithe total.")
+    say("Set the King's cut with /tithe rate 10. At 0%, no tithe is owed.")
+    say("Choose what the King taxes with /tithe basis gross, net or loot.")
+    say("/tithe reminders on or off controls the King's demands at the guild bank.")
+    say("/tithe goals off hides the tithe owed and silences bank reminders. Use on to restore them.")
+    say("The shrine records tribute automatically. /tithe paid 2g5s adds a missed deposit.")
     say("Class spells reduce earnings automatically. /shrine spells 2g marks a missed cost.")
     say("/tithe exclude 1g removes a transfer. /tithe undo reverses your last manual edit.")
-    say("/tithe reset daily, weekly, total or all lets you start a goal over.")
+    say("Seek a pardon with /tithe reset daily, weekly, total or all. Past tribute stays in the ledger.")
 end
 
 function Tithe.change(action, value)
@@ -121,8 +124,8 @@ SlashCmdList.GUILDTITHE = function(text)
         or (action == "undo" and value == "") then
         local problem = Tithe.change(action, value)
         if problem then say(problem)
-        elseif action == "reset" then say("Fresh start. Your offerings are still in the ledger.")
-        elseif action == "reminders" then say("Bank reminders turned " .. value .. ".")
+        elseif action == "reset" then say("The Fish King grants a pardon. Your tribute remains in the King's Ledger.")
+        elseif action == "reminders" then say("The Fish King's bank reminders are " .. value .. ".")
         else status() end
     else
         help()
@@ -138,7 +141,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, ...)
             Tithe.prepare(GuildTitheDB)
         else
             GuildTitheDB = Tithe.newLedger()
-            say("Welcome to the Fish King's Blood Shrine. Click the Fish King on your minimap or type /shrine.")
+            say("The Fish King demands his tithe. Click the crowned fish on your minimap or type /shrine to face him.")
         end
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_MONEY")
@@ -163,7 +166,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, ...)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
         Tithe.setInteraction(arg1, true)
         if arg1 == Enum.PlayerInteractionType.GuildBanker then
-            if db.reminders and Tithe.showGoals(db) and Tithe.due(db) > 0 then status() end
+            if db.reminders and Tithe.showGoals(db) and Tithe.due(db) > 0 then status("total", true) end
         end
         return
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
