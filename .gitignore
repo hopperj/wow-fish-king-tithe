@@ -1,0 +1,16 @@
+# Local builds and editor files
+/GuildTithe.zip
+/dist/
+.DS_Store
+._*
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Local configuration and game data
+.env
+.env.*
+/WTF/
+/SavedVariables/
+/Cache/

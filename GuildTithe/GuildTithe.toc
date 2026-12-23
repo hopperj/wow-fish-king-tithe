@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: The Fish King's Blood Shrine
+## Notes: Guild Tithe keeps a private record of your offerings to the guild bank. Open with /shrine or /tithe.
+## IconTexture: Interface\AddOns\GuildTithe\Art\FishKing.tga
+## Version: 0.5.0
+## SavedVariablesPerCharacter: GuildTitheDB
+
+Ledger.lua
+Training.lua
+Transactions.lua
+Loot.lua
+Panel.lua
+GuildTithe.lua

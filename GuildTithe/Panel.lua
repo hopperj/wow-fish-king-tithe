@@ -1,0 +1,439 @@
+local _, Tithe = ...
+local panel
+local width, pageSize = 520, 6
+local art = "Interface\\AddOns\\GuildTithe\\Art\\"
+local gold, mint, muted = "|cffffd68a", "|cffa1e5c5", "|cffaccacb"
+local descriptions = {
+    gross = "Coins received minus class spell costs and any transfers you exclude.",
+    net = "Coins received minus excluded transfers, class spells and other costs. Offerings count separately.",
+    loot = "Your share of looted coins plus quest rewards, minus class spell costs.",
+}
+
+local function fill(parent, layer, inset, r, g, b, a)
+    local texture = parent:CreateTexture(nil, layer)
+    texture:SetPoint("TOPLEFT", inset, -inset)
+    texture:SetPoint("BOTTOMRIGHT", -inset, inset)
+    texture:SetColorTexture(r, g, b, a or 1)
+    return texture
+end
+
+local function place(child, x, y, w, h)
+    child:SetPoint("TOPLEFT", x, -y)
+    child:SetSize(w, h)
+    return child
+end
+
+local function gradient(parent, layer, inset, direction, first, last)
+    local t = fill(parent, layer, inset, 1, 1, 1)
+    t:SetGradient(direction, first, last)
+    return t
+end
+
+local function rule(parent, x, y, length)
+    local t = place(parent:CreateTexture(nil, "ARTWORK"), x, y, length, 1)
+    t:SetColorTexture(0.68, 0.46, 0.21, 0.78)
+end
+
+local function block(parent, x, y, w, h)
+    return place(CreateFrame("Frame", nil, parent), x, y, w, h)
+end
+
+local function label(parent, x, y, text, font, right)
+    local line = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+    line:SetPoint(right and "RIGHT" or "LEFT", parent, "TOPLEFT", x, -y)
+    line:SetText(text)
+    return line
+end
+
+local function button(parent, x, y, w, text, callback)
+    local b = place(CreateFrame("Button", nil, parent), x, y, w, 26)
+    fill(b, "BACKGROUND", 0, 0.53, 0.34, 0.20)
+    gradient(b, "BORDER", 1, "VERTICAL", CreateColor(0.16, 0.035, 0.057), CreateColor(0.33, 0.077, 0.10))
+    fill(b, "HIGHLIGHT", 1, 0.9, 0.86, 0.6, 0.14)
+    local title = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetPoint("CENTER")
+    b:SetFontString(title)
+    b:SetText("|cffffe6c3" .. text .. "|r")
+    b:SetScript("OnClick", callback)
+    b:SetScript("OnDisable", function(self) self:SetAlpha(0.42) end)
+    b:SetScript("OnEnable", function(self) self:SetAlpha(1) end)
+    return b
+end
+
+local function check(x, text, action)
+    local box = place(CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate"), x, 565, 24, 24)
+    local caption = label(box, 26, 12, muted .. text .. "|r")
+    box:SetHitRectInsets(0, -caption:GetStringWidth() - 3, 0, 0)
+    box:SetScript("OnClick", function(self)
+        Tithe.change(action, self:GetChecked() and "on" or "off")
+    end)
+    return box
+end
+
+local function input(parent, x, y, w, length)
+    local box = place(CreateFrame("EditBox", nil, parent, "InputBoxTemplate"), x, y, w, 24)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(length)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    return box
+end
+
+local function overview(page)
+    local banner = block(page, 0, 0, width, 72)
+    gradient(banner, "BACKGROUND", 0, "HORIZONTAL", CreateColor(0.035, 0.21, 0.22), CreateColor(0.04, 0.105, 0.14))
+    local crest = block(banner, 10, 10, 52, 52)
+    fill(crest, "BACKGROUND", 0, 0.69, 0.48, 0.23)
+    local icon = place(crest:CreateTexture(nil, "ARTWORK"), 1, 1, 50, 50)
+    icon:SetTexture(art .. "FishKing.tga")
+    label(banner, 76, 21, gold .. "Lifetime offerings|r")
+    page.lifetime = label(banner, 76, 46, "", "GameFontNormalLarge")
+    page.goalLabel = label(banner, 504, 19, "", nil, true)
+    page.goal = label(banner, 504, 46, "", nil, true)
+
+    label(page, 12, 98, "Period", "GameFontNormal")
+    page.earned = label(page, 197, 98, "Earned", "GameFontNormal", true)
+    page.donated = label(page, 321, 98, "Offered", "GameFontNormal", true)
+    page.toGoal = label(page, 440, 98, "To goal", "GameFontNormal", true)
+    page.rows = {}
+    for i, name in ipairs(Tithe.scopes) do
+        local row = block(page, 0, 113 + (i - 1) * 42, width, 40)
+        fill(row, "BACKGROUND", 0, 0.048, 0.143, 0.163, i == 2 and 0.52 or 1)
+        label(row, 12, 20, Tithe.periodNames[name])
+        row.income = label(row, 197, 20, "", nil, true)
+        row.given = label(row, 321, 20, "", nil, true)
+        row.due = label(row, 440, 20, "", nil, true)
+        row.reset = button(row, 452, 7, 62, "Reset", function() Tithe.askReset(name) end)
+        page.rows[name] = row
+    end
+
+    page.footer = block(page, 0, 249, width, 71)
+    label(page.footer, 12, 16, "Each offering counts toward all three periods.")
+    label(page.footer, 12, 43, muted .. "Daily and weekly figures follow WoW resets.|r")
+    page.all = button(page.footer, 384, 15, 130, "Reset all goals", function() Tithe.askReset("all") end)
+
+    local confirm = block(page, 0, 249, width, 69)
+    page.confirm = confirm
+    fill(confirm, "BACKGROUND", 0, 0.06, 0.15, 0.17)
+    confirm.title = label(confirm, 12, 20, "", "GameFontNormal")
+    confirm.note = label(confirm, 12, 45, "", "GameFontHighlightSmall")
+    confirm.cancel = button(confirm, 336, 22, 80, "Cancel", function()
+        page.pending = nil
+        Tithe.refresh()
+    end)
+    confirm.accept = button(confirm, 425, 22, 83, "Reset", function()
+        local scope = page.pending
+        page.pending = nil
+        if scope then Tithe.change("reset", scope .. " confirm") end
+    end)
+
+    function page:update(db)
+        local visible = Tithe.showGoals(db)
+        self.lifetime:SetText(mint .. Tithe.money(db.lifetime) .. "|r")
+        self.goalLabel:SetText(muted .. (visible and "Personal goal" or "Income basis") .. "|r")
+        local basis = Tithe.labels[db.basis]
+        self.goal:SetText(visible and (Tithe.rateText(db) .. "% of " .. basis:lower()) or basis)
+        self.toGoal:SetShown(visible)
+        if self.goalsVisible ~= visible then
+            self.goalsVisible = visible
+            local function columns(earned, donated, y)
+                earned:ClearAllPoints()
+                earned:SetPoint("RIGHT", earned:GetParent(), "TOPLEFT", visible and 197 or 280, -y)
+                donated:ClearAllPoints()
+                donated:SetPoint("RIGHT", donated:GetParent(), "TOPLEFT", visible and 321 or 506, -y)
+            end
+            columns(self.earned, self.donated, 98)
+            for _, row in pairs(self.rows) do columns(row.income, row.given, 20) end
+        end
+        for name, row in pairs(self.rows) do
+            local p = Tithe.period(db, name)
+            row.income:SetText(Tithe.money(Tithe.income(p, db.basis)))
+            row.given:SetText(mint .. Tithe.money(p.paid) .. "|r")
+            row.due:SetShown(visible)
+            row.due:SetText(Tithe.money(Tithe.due(db, nil, name)))
+            row.reset:SetShown(visible)
+        end
+        self.all:SetShown(visible)
+        self.footer:SetShown(not self.pending)
+        self.confirm:SetShown(self.pending ~= nil)
+        if self.pending then
+            local which = self.pending == "all" and "all goals" or "your " .. self.pending .. " goal"
+            confirm.title:SetText("Reset " .. which .. " from now?")
+            confirm.note:SetText("Your earnings and offerings stay the same.")
+        end
+    end
+end
+
+local function donations(page)
+    local sources = { bank = "Guild bank", manual = "Manual entry", earlier = "Previous total" }
+    page.number = 1
+    label(page, 10, 20, gold .. "Lifetime offerings|r", "GameFontNormalLarge")
+    page.lifetime = label(page, 510, 20, "", "GameFontNormalLarge", true)
+    label(page, 12, 59, "Date and local time", "GameFontNormal")
+    label(page, 220, 59, "Source", "GameFontNormal")
+    label(page, 506, 59, "Offered", "GameFontNormal", true)
+    page.empty = label(page, 12, 105, muted .. "The waters are still. Your first guild bank deposit will appear here.|r")
+    page.entries = {}
+    for i = 1, pageSize do
+        local row = block(page, 0, 76 + (i - 1) * 34, width, 32)
+        if i % 2 == 1 then fill(row, "BACKGROUND", 0, 0.048, 0.143, 0.163) end
+        row.when = label(row, 12, 16, "")
+        row.source = label(row, 220, 16, "")
+        row.amount = label(row, 506, 16, "", nil, true)
+        page.entries[i] = row
+    end
+    page.prev = button(page, 6, 291, 95, "Newer", function()
+        page.number = page.number - 1
+        Tithe.refresh()
+    end)
+    page.next = button(page, 419, 291, 95, "Older", function()
+        page.number = page.number + 1
+        Tithe.refresh()
+    end)
+    page.count = label(page, 220, 304, "")
+    function page:update(db)
+        local n = #db.history
+        local pages = math.max(1, math.ceil(n / pageSize))
+        self.number = math.min(pages, math.max(1, self.number))
+        self.lifetime:SetText(mint .. Tithe.money(db.lifetime) .. "|r")
+        self.empty:SetShown(n == 0)
+        self.prev:SetEnabled(self.number > 1)
+        self.next:SetEnabled(self.number < pages)
+        self.count:SetText(("Page %d of %d"):format(self.number, pages))
+        for i, row in ipairs(self.entries) do
+            local entry = db.history[n - (self.number - 1) * pageSize - i + 1]
+            row:SetShown(entry ~= nil)
+            if entry then
+                row.when:SetText(entry.time and date("%Y-%m-%d   %H:%M", entry.time) or "Before this update")
+                row.source:SetText(sources[entry.source])
+                row.amount:SetText(mint .. Tithe.money(entry.amount) .. "|r")
+            end
+        end
+    end
+end
+
+local function settings(page)
+    local hint = "Choose an income row. Set the rate to 0% to track offerings only."
+    local message = label(page, 10, 52, muted .. hint .. "|r")
+    local function apply(action, value)
+        local problem = Tithe.change(action, value)
+        message:SetText((problem and gold or muted) .. (problem or hint) .. "|r")
+        return not problem
+    end
+    label(page, 10, 18, gold .. "Offering rate|r", "GameFontNormalLarge")
+    page.rate = input(page, 300, 6, 65, 6)
+    label(page, 373, 18, "%")
+    local function setRate()
+        if apply("rate", page.rate:GetText()) then
+            page.rate:ClearFocus()
+            page.rate:SetText(Tithe.rateText(GuildTitheDB))
+        end
+    end
+    page.rate:SetScript("OnEnterPressed", setRate)
+    page.rate:SetScript("OnEscapePressed", function(box)
+        box:ClearFocus()
+        box:SetText(Tithe.rateText(GuildTitheDB))
+    end)
+    page.apply = button(page, 402, 5, 108, "Set rate", setRate)
+    label(page, 12, 83, "Income basis", "GameFontNormal")
+    label(page, 320, 83, "Total earned", "GameFontNormal", true)
+    page.goalLabel = label(page, 506, 83, "To total goal", "GameFontNormal", true)
+    page.rows = {}
+    for i, basis in ipairs(Tithe.bases) do
+        local row = place(CreateFrame("Button", nil, page), 0, 98 + (i - 1) * 32, width, 31)
+        row.active = gradient(row, "BACKGROUND", 0, "HORIZONTAL", CreateColor(0.32, 0.06, 0.09), CreateColor(0.16, 0.045, 0.075))
+        fill(row, "HIGHLIGHT", 0, 1, 0.83, 0.43, 0.12)
+        row.title = label(row, 12, 16, "")
+        row.income = label(row, 320, 16, "", nil, true)
+        row.due = label(row, 506, 16, "", nil, true)
+        row:SetScript("OnClick", function() apply("basis", basis) end)
+        row:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(Tithe.labels[basis])
+            GameTooltip:AddLine(descriptions[basis], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        page.rows[basis] = row
+    end
+
+    page.details = {}
+    local function detail(field, name, x, y)
+        label(page, x, y, muted .. name .. "|r")
+        page.details[field] = label(page, x + 228, y, "", nil, true)
+    end
+    detail("received", "Received", 12, 209)
+    detail("spent", "Spent", 278, 209)
+    detail("loot", "Loot", 12, 230)
+    detail("training", "Class spells", 278, 230)
+    detail("quests", "Quests", 12, 251)
+    detail("expenses", "Other costs", 278, 251)
+    detail("excluded", "Excluded", 12, 272)
+    detail("paid", "Offered", 278, 272)
+
+    page.amount = input(page, 16, 291, 116, 20)
+    local function correct(action)
+        if apply(action, page.amount:GetText()) then
+            page.amount:SetText("")
+            page.amount:ClearFocus()
+        end
+    end
+    page.exclude = button(page, 144, 290, 136, "Exclude transfer", function() correct("exclude") end)
+    page.spells = button(page, 288, 290, 122, "Mark spell cost", function() correct("spells") end)
+    page.spells:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Missed a class spell?")
+        GameTooltip:AddLine("Class training counts automatically. If a cost is missing, enter its price, such as 2g 5s, to move it from Other costs to Class spells.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    page.spells:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.undo = button(page, 418, 290, 92, "Undo edit", function() apply("undo") end)
+    page:SetScript("OnHide", function()
+        page.amount:SetText("")
+        page.amount:ClearFocus()
+        page.rate:ClearFocus()
+        message:SetText(muted .. hint .. "|r")
+    end)
+    function page:update(db)
+        if not self.rate:HasFocus() then self.rate:SetText(Tithe.rateText(db)) end
+        self.goalLabel:SetShown(Tithe.showGoals(db))
+        for basis, row in pairs(self.rows) do
+            local selected = basis == db.basis
+            row.active:SetShown(selected)
+            row.title:SetText(selected and (gold .. "> " .. Tithe.labels[basis] .. "|r") or Tithe.labels[basis])
+            row.income:SetText(Tithe.money(Tithe.income(db, basis)))
+            row.due:SetShown(Tithe.showGoals(db))
+            row.due:SetText(Tithe.money(Tithe.due(db, basis)))
+        end
+        for field, line in pairs(self.details) do
+            local amount = field == "expenses" and Tithe.otherExpenses(db) or db[field]
+            line:SetText(Tithe.money(amount))
+        end
+        self.undo:SetEnabled(db.last ~= nil)
+    end
+end
+
+local function masthead()
+    -- The full-width painting is stored at power-of-two texture dimensions.
+    local scene = place(panel:CreateTexture(nil, "ARTWORK"), 4, 4, 540, 180)
+    scene:SetTexture(art .. "BloodShrine.tga")
+    local function inscription(y, words, font, color)
+        local line = panel:CreateFontString(nil, "OVERLAY", font)
+        line:SetPoint("CENTER", panel, "TOPLEFT", 123, -y)
+        line:SetShadowColor(0, 0, 0, 1)
+        line:SetShadowOffset(1, -2)
+        line:SetText(color .. words .. "|r")
+        return line
+    end
+    inscription(51, "THE FISH KING'S", "GameFontHighlightLarge", "|cffffba86")
+    local title = inscription(89, "Blood Shrine", "Fancy36Font", "|cffffda91")
+    if title:GetStringWidth() > 226 then title:SetFontObject("QuestFont_30") end
+    rule(panel, 51, 115, 62)
+    rule(panel, 133, 115, 62)
+    -- A small, gilt-edged ruby between the two rules.
+    for y = -5, 5 do
+        local half = 5 - math.abs(y)
+        local rim = place(panel:CreateTexture(nil, "ARTWORK"), 123 - half, 115 + y, half * 2 + 1, 1)
+        rim:SetColorTexture(0.98, 0.68, 0.28, 1)
+        if half > 0 then
+            local facet = place(panel:CreateTexture(nil, "OVERLAY"), 124 - half, 115 + y, half * 2 - 1, 1)
+            facet:SetColorTexture(0.84 - y * 0.06, 0.06, 0.12, 1)
+        end
+    end
+    inscription(138, "Give as the tide allows.", "GameFontHighlight", muted)
+    rule(panel, 4, 184, 540)
+end
+
+local function build()
+    panel = CreateFrame("Frame", "GuildTithePanel", UIParent)
+    panel:Hide()
+    panel:SetSize(548, 598)
+    -- Leave room for the action bar and new-player tips on taller screens.
+    local lift = math.min(84, math.max(0, (UIParent:GetHeight() - 638) / 2))
+    panel:SetPoint("CENTER", UIParent, "CENTER", 0, lift)
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(true)
+    panel:SetMovable(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", panel.StartMoving)
+    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    table.insert(UISpecialFrames, panel:GetName())
+    gradient(panel, "BACKGROUND", 0, "VERTICAL", CreateColor(0.46, 0.25, 0.10), CreateColor(0.94, 0.70, 0.34))
+    fill(panel, "BORDER", 2, 0.016, 0.065, 0.082)
+    masthead()
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -4, -4)
+    close:SetScript("OnClick", function() panel:Hide() end)
+    rule(panel, 14, 557, width)
+    panel.goals = check(18, "Show goals", "goals")
+    panel.reminders = check(150, "Bank reminders", "reminders")
+    label(panel, 525, 577, muted .. "Private ledger|r", "GameFontHighlightSmall", true)
+
+    panel.tabs = {}
+    local function tab(name, title, index, render)
+        local b = place(CreateFrame("Button", nil, panel), 5 + index * 180, 185, 178, 36)
+        fill(b, "BACKGROUND", 0, 0.042, 0.115, 0.132)
+        b.active = gradient(b, "BORDER", 0, "VERTICAL", CreateColor(0.23, 0.025, 0.05), CreateColor(0.47, 0.065, 0.084))
+        b.edge = place(b:CreateTexture(nil, "ARTWORK"), 0, 34, 178, 2)
+        b.edge:SetColorTexture(0.93, 0.65, 0.27, 1)
+        b.caption = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b.caption:SetPoint("CENTER")
+        b.title = title
+        fill(b, "HIGHLIGHT", 0, 1, 0.83, 0.43, 0.12)
+        b:SetScript("OnClick", function() Tithe.open(name) end)
+        panel.tabs[name] = b
+        panel[name] = block(panel, 14, 232, width, 320)
+        render(panel[name])
+        panel[name]:Hide()
+    end
+    tab("overview", "The Shrine", 0, overview)
+    tab("donations", "Offerings", 1, donations)
+    tab("settings", "Settings", 2, settings)
+    local elapsed = 0
+    panel:SetScript("OnUpdate", function(_, delta)
+        elapsed = elapsed + delta
+        if elapsed >= 1 then
+            elapsed = 0
+            if Tithe.sync() then Tithe.refresh() end
+        end
+    end)
+end
+
+function Tithe.refresh()
+    if not panel or not panel:IsShown() then return end
+    local db = GuildTitheDB
+    panel.goals:SetChecked(Tithe.showGoals(db))
+    panel.goals:SetEnabled(db.rate > 0)
+    panel.goals:SetAlpha(db.rate > 0 and 1 or 0.5)
+    panel.reminders:SetEnabled(Tithe.showGoals(db))
+    panel.reminders:SetChecked(Tithe.showGoals(db) and db.reminders)
+    panel.reminders:SetAlpha(Tithe.showGoals(db) and 1 or 0.5)
+    panel[panel.view]:update(db)
+end
+
+function Tithe.open(view)
+    if not panel then build() end
+    Tithe.sync()
+    panel.view = view
+    panel.overview.pending = nil
+    panel.donations.number = 1
+    for name, b in pairs(panel.tabs) do
+        local active = name == view
+        b.active:SetShown(active)
+        b.edge:SetShown(active)
+        b.caption:SetText((active and gold or muted) .. b.title .. "|r")
+        panel[name]:SetShown(active)
+    end
+    panel:Show()
+    Tithe.refresh()
+end
+
+function Tithe.askReset(scope)
+    Tithe.open("overview")
+    panel.overview.pending = scope
+    Tithe.refresh()
+end
+
+function Tithe.toggle()
+    if panel and panel:IsShown() then panel:Hide() else Tithe.open("overview") end
+end

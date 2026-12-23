@@ -1,0 +1,29 @@
+# How the addon works
+
+The [original artwork and prompts](artwork/README.md) live outside the install folder. The ZIP includes both [WoW TGA textures](https://warcraft.wiki.gg/wiki/TGA_files) in `GuildTithe/Art`.
+
+[GuildTithe.toc](../GuildTithe/GuildTithe.toc) targets Forever interface `16001` and declares [per-character saved variables](https://warcraft.wiki.gg/wiki/Saved_Variables). [GuildTithe.lua](../GuildTithe/GuildTithe.lua) reads the initial [wallet balance](https://warcraft.wiki.gg/wiki/GetMoney) at login. [PLAYER_MONEY](https://warcraft.wiki.gg/wiki/PLAYER_MONEY) reports a change without an amount or source. Comparing balances can miss offsetting transactions in the same update.
+
+[Ledger.lua](../GuildTithe/Ledger.lua) maintains separate counters and goal baselines. It uses the server's [daily](https://warcraft.wiki.gg/wiki/API%3AC_DateAndTime.GetSecondsUntilDailyReset) and [weekly](https://warcraft.wiki.gg/wiki/API%3AC_DateAndTime.GetSecondsUntilWeeklyReset) schedules. [Loot.lua](../GuildTithe/Loot.lua) reads localized [coin loot messages](https://warcraft.wiki.gg/wiki/CHAT_MSG_MONEY). Unrecognized messages can undercount loot. [Quest rewards](https://warcraft.wiki.gg/wiki/QUEST_TURNED_IN) come directly from the quest event.
+
+[Transactions.lua](../GuildTithe/Transactions.lua) uses [secure post-hooks](https://warcraft.wiki.gg/wiki/API%3Ahooksecurefunc) on `DepositGuildBankMoney` and `BuyTrainerService`. It matches each request to a wallet debit in the same frame or within five seconds while the bank or trainer stays open. Delayed or mixed transactions and custom interfaces that bypass the hooks can be missed.
+
+[Training.lua](../GuildTithe/Training.lua) checks the [trainer type](https://warcraft.wiki.gg/wiki/API%3AC_Trainer.GetTrainerType) and [price](https://warcraft.wiki.gg/wiki/API_GetTrainerServiceCost). It looks for a class tab in the player's [spellbook](https://warcraft.wiki.gg/wiki/API%3AC_SpellBook.FindSpellBookSlotForSpell) or a matching trainer category. For newly learned spells it can also match a [spell learned event](https://warcraft.wiki.gg/wiki/LEARNED_SPELL_IN_SKILL_LINE). Unrecognized purchases stay in **Other costs**.
+
+## Testing
+
+Run `lua5.1 tests/ledger.lua` for the calculation and upgrade checks. With [wowlua](https://wowlua.dev/docs/guide/testing), Python 3 and Forever installed, run `sh tests/run-forever.sh` for the UI and event tests. The screenshots use simulated donations in wowlua 0.13.18 with the UI from Forever 1.60.1.71542.
+
+For a live check, compare **Settings** before and after learning a class spell. **Class spells** should increase by the price, **Other costs** should stay the same and all three income figures should fall by that price. Your next bank deposit should appear once in **Offerings** and reduce each remaining goal. Run `/reload` and verify that the same entry and totals remain.
+
+## Packaging
+
+Work from a clone to include the tests and source artwork. Only `GuildTithe/` goes into WoW. Keep its directory name, manifest name and texture paths in sync.
+
+The repository ZIP uses [archive rules](../.gitattributes) to omit development files. To package the addon alone from a committed version, run the following command at the repository root.
+
+```sh
+git archive --format=zip --output=GuildTithe.zip HEAD GuildTithe
+```
+
+Extract the archive into an empty directory. Check that `GuildTithe/GuildTithe.toc` sits directly inside the addon folder and that every Lua file listed in the manifest and both textures are present.

@@ -1,0 +1,432 @@
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+
+local function sendLoot(text, id)
+    mock.fireEvent("CHAT_MSG_MONEY", text, "", "", "", "", "", 0, 0, "", 0, id,
+        "", 0, false, false, false, false, {})
+end
+
+@test("compare income totals and announce only the selected amount at the guild bank")
+local function compare()
+    local base = GetMoney()
+    local db = _G["GuildTitheDB"]
+    expect(db.rate).toBe(1000)
+    expect(db.basis).toBe("gross")
+    expect(db.received).toBe(0)
+    mock.player:setMoney(base + 583000)
+    mock.fireEvent("QUEST_TURNED_IN", 101, 110, 100000)
+    sendLoot("You loot 3 Gold, 2 Silver, 27 Copper", 4)
+    sendLoot("Your share of the loot is 3 Silver. (3 Gold deposited to guild bank)", 5)
+    sendLoot("Your share of the loot is 3 Silver. (3 Gold deposited to guild bank)", 5)
+    sendLoot("Someone loots 2 Gold.", 6)
+    mock.player:setMoney(base + 436500)
+    mock.slash("/tithe")
+    mock.slash("/tithe exclude 5g")
+    expect(db.loot).toBe(30527)
+    expect(db.quests).toBe(100000)
+    expect(db.received).toBe(583000)
+    expect(db.spent).toBe(146500)
+    local panel = _G["GuildTithePanel"]
+    expect(panel).toBeShown()
+    expect(panel.overview.rows.daily.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(53300))
+    expect(panel.overview.rows.weekly.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(53300))
+    expect(panel.overview.rows.total.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(53300))
+    mock.click(panel.tabs.settings)
+    expect(panel.settings.rows.net.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(38650))
+    mock.click(panel.settings.rows.net)
+    expect(db.basis).toBe("net")
+    local before = #mock.printed()
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    expect(#mock.printed()).toBe(before)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    mock.click(panel.reminders)
+    expect(db.reminders).toBe(true)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    local output = mock.printed()
+    expect(#output).toBe(before + 1)
+    expect(output[#output]:find("to your goal", 1, true) ~= nil).toBe(true)
+    -- The emulator models the API call, but the wallet update is server-driven.
+    _G["DepositGuildBankMoney"](10000)
+    mock.slash("/tithe paid 1g")
+    expect(db.paid).toBe(0)
+    mock.player:setMoney(base + 426500)
+    mock.slash("/tithe paid 1g")
+    expect(#db.history).toBe(1)
+    expect(db.history[1].amount).toBe(10000)
+    expect(db.history[1].source).toBe("bank")
+    expect(db.spent).toBe(156500)
+    expect(db.paid).toBe(10000)
+    expect(panel.settings.details.paid).toHaveText(C_CurrencyInfo.GetCoinTextureString(10000))
+    expect(panel.settings.details.expenses).toHaveText(C_CurrencyInfo.GetCoinTextureString(146500))
+    expect(panel.settings.rows.gross.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(43300))
+    expect(panel.settings.rows.net.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(28650))
+    expect(panel.settings.rows.loot.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(3052))
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    mock.click(panel.tabs.overview)
+    expect(panel.overview.rows.total.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(28650))
+    expect(mock.errors()).toEqual({})
+end
+
+@test("edit the rate by button and Enter, log deposits, exclude transfers, undo and reset")
+local function controls()
+    local panel = _G["GuildTithePanel"]
+    if panel and panel:IsShown() then mock.slash("/tithe") end
+    mock.slash("/tithe reset confirm")
+    mock.slash("/tithe")
+    panel = _G["GuildTithePanel"]
+    local db = _G["GuildTitheDB"]
+    mock.click(panel.tabs.settings)
+    local amount = panel.settings.amount
+    mock.click(panel.settings.rows.loot)
+    expect(db.basis).toBe("loot")
+    mock.click(panel.settings.rate)
+    panel.settings.rate:SetText("")
+    mock.typeText(panel.settings.rate, "7.5")
+    mock.click(panel.settings.apply)
+    expect(db.rate).toBe(750)
+    mock.click(panel.settings.rate)
+    panel.settings.rate:SetText("")
+    mock.typeText(panel.settings.rate, "12.25")
+    mock.pressKey("ENTER")
+    expect(db.rate).toBe(1225)
+    local base = GetMoney()
+    mock.player:setMoney(base + 20000)
+    mock.player:setMoney(base + 18000)
+    mock.slash("/tithe paid 20s")
+    expect(db.paid).toBe(2000)
+    expect(db.history[#db.history].source).toBe("manual")
+    mock.click(amount)
+    mock.typeText(amount, "1g")
+    mock.click(panel.settings.exclude)
+    expect(db.excluded).toBe(10000)
+    mock.click(panel.settings.undo)
+    expect(db.excluded).toBe(0)
+    local lifetime = db.lifetime
+    mock.slash("/tithe reset")
+    expect(_G["GuildTitheDB"].paid).toBe(2000)
+    mock.slash("/tithe reset confirm")
+    expect(_G["GuildTitheDB"].paid).toBe(0)
+    expect(_G["GuildTitheDB"].lifetime).toBe(lifetime)
+    expect(_G["GuildTitheDB"].rate).toBe(1225)
+    expect(_G["GuildTitheDB"].basis).toBe("loot")
+    mock.slash("/tithe")
+    expect(panel).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+end
+
+@test("credit successful deposits once, including consecutive and combined debits")
+local function deposits()
+    mock.slash("/tithe reset confirm")
+    mock.slash("/tithe basis gross")
+    mock.slash("/tithe rate 10")
+    local db = _G["GuildTitheDB"]
+    local base = GetMoney()
+    mock.player:setMoney(base + 100000)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    _G["DepositGuildBankMoney"](2000)
+    mock.player:setMoney(base + 98000)
+    mock.fireEvent("PLAYER_MONEY")
+    mock.fireEvent("GUILDBANK_UPDATE_MONEY")
+    mock.fireEvent("GUILDBANKLOG_UPDATE")
+    expect(db.paid).toBe(2000)
+    mock.slash("/tithe paid 20s")
+    mock.slash("/tithe undo")
+    expect(db.paid).toBe(2000)
+    _G["DepositGuildBankMoney"](2000)
+    mock.player:setMoney(base + 96000)
+    expect(db.paid).toBe(4000)
+    _G["DepositGuildBankMoney"](1000)
+    _G["DepositGuildBankMoney"](5000)
+    mock.player:setMoney(base + 90000)
+    expect(db.paid).toBe(10000)
+    expect(db.spent).toBe(10000)
+    expect(db.history[#db.history - 1].amount).toBe(1000)
+    expect(db.history[#db.history].amount).toBe(5000)
+    -- Wallet event inside the original function, before the secure post-hook.
+    mock.player:setMoney(base + 89500)
+    _G["DepositGuildBankMoney"](500)
+    expect(db.paid).toBe(10500)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("ignore failed requests, other players, withdrawals, unrelated spending and stale events")
+local function ignore()
+    mock.slash("/tithe reset confirm")
+    local db = _G["GuildTitheDB"]
+    local base = GetMoney()
+    mock.player:setMoney(base + 100000)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    mock.fireEvent("GUILDBANK_UPDATE_MONEY")
+    _G["WithdrawGuildBankMoney"](3000)
+    mock.player:setMoney(base + 103000)
+    mock.fireEvent("GUILDBANK_UPDATE_MONEY")
+    mock.player:setMoney(base + 100000)
+    expect(db.paid).toBe(0)
+    _G["DepositGuildBankMoney"](5000)
+    mock.player:setMoney(base + 99000)
+    mock.waitSeconds(6)
+    mock.player:setMoney(base + 94000)
+    expect(db.paid).toBe(0)
+    _G["DepositGuildBankMoney"](2500)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    mock.player:setMoney(base + 91500)
+    expect(db.paid).toBe(0)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    _G["DepositGuildBankMoney"](1000)
+    mock.slash("/tithe reset confirm")
+    mock.player:setMoney(base + 90500)
+    expect(_G["GuildTitheDB"].paid).toBe(0)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("reset one goal or all goals without changing income or donation history")
+local function goals()
+    mock.slash("/tithe reset confirm")
+    mock.slash("/tithe rate 10")
+    mock.slash("/tithe basis gross")
+    local db = _G["GuildTitheDB"]
+    local base = GetMoney()
+    mock.player:setMoney(base + 100000)
+    mock.player:setMoney(base + 98000)
+    mock.slash("/tithe paid 20s")
+    local lifetime = db.lifetime
+    local n = #db.history
+    mock.slash("/tithe reset daily")
+    local panel = _G["GuildTithePanel"]
+    local view = panel.overview
+    expect(view.confirm).toBeShown()
+    mock.click(view.confirm.cancel)
+    expect(view.rows.daily.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(8000))
+    mock.click(view.rows.daily.reset)
+    mock.click(view.confirm.accept)
+    expect(view.rows.daily.due).toHaveText("0c")
+    expect(view.rows.weekly.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(8000))
+    expect(view.rows.total.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(8000))
+    expect(view.rows.daily.given).toHaveText("|cffa1e5c5" .. C_CurrencyInfo.GetCoinTextureString(2000) .. "|r")
+    mock.click(view.rows.total.reset)
+    mock.click(view.confirm.accept)
+    expect(view.rows.total.due).toHaveText("0c")
+    expect(view.rows.weekly.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(8000))
+    mock.player:setMoney(base + 108000)
+    expect(view.rows.total.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(1000))
+    mock.slash("/tithe reset weekly confirm")
+    expect(view.rows.weekly.due).toHaveText("0c")
+    mock.click(view.all)
+    mock.click(view.confirm.accept)
+    expect(view.rows.daily.due).toHaveText("0c")
+    expect(view.rows.total.due).toHaveText("0c")
+    expect(db.received).toBe(110000)
+    expect(db.lifetime).toBe(lifetime)
+    expect(#db.history).toBe(n)
+    mock.click(panel.goals)
+    expect(view.rows.total.due).never.toBeShown()
+    expect(view.rows.daily.reset).never.toBeShown()
+    mock.slash("/tithe reminders on")
+    mock.player:setMoney(base + 118000)
+    local before = #mock.printed()
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    expect(#mock.printed()).toBe(before)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    mock.click(panel.tabs.donations)
+    expect(panel.donations.entries[1].source).toHaveText("Manual entry")
+    mock.click(panel.goals)
+    mock.slash("/tithe reminders off")
+    mock.slash("/tithe")
+    expect(mock.errors()).toEqual({})
+end
+
+@test("page through donations, keep them through daily and weekly server resets")
+local function periods()
+    mock.slash("/tithe reset confirm")
+    local db = _G["GuildTitheDB"]
+    local base = GetMoney()
+    local original = db.lifetime
+    mock.player:setMoney(base + 200000)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+    local money = base + 200000
+    for i = 1, 7 do
+        _G["DepositGuildBankMoney"](100 * i)
+        money = money - 100 * i
+        mock.player:setMoney(money)
+    end
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    mock.slash("/tithe donations")
+    local panel = _G["GuildTithePanel"]
+    local log = panel.donations
+    expect(log.entries[1].source).toHaveText("Guild bank")
+    expect(log.entries[1].amount).toHaveText("|cffa1e5c5" .. C_CurrencyInfo.GetCoinTextureString(700) .. "|r")
+    mock.click(log.next)
+    expect(log.number).toBe(2)
+    expect(log.entries[1].amount).toHaveText("|cffa1e5c5" .. C_CurrencyInfo.GetCoinTextureString(100) .. "|r")
+    mock.click(log.prev)
+    expect(log.number).toBe(1)
+    mock.click(panel.tabs.overview)
+    local n = #db.history
+    mock.advanceTime(C_DateAndTime.GetSecondsUntilDailyReset() + 1)
+    mock.waitSeconds(1.1)
+    expect(db.daily.paid).toBe(0)
+    expect(db.daily.received).toBe(0)
+    expect(db.weekly.paid).toBe(2800)
+    expect(db.paid).toBe(2800)
+    mock.advanceTime(C_DateAndTime.GetSecondsUntilWeeklyReset() + 1)
+    mock.player:setMoney(money + 3000)
+    expect(db.weekly.received).toBe(3000)
+    expect(db.weekly.paid).toBe(0)
+    expect(db.received).toBe(203000)
+    expect(db.lifetime).toBe(original + 2800)
+    expect(#db.history).toBe(n)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the Shrine and Guild Tithe commands share one private ledger")
+local function shrine()
+    local panel = _G["GuildTithePanel"]
+    if panel and panel:IsShown() then mock.slash("/tithe") end
+    local before = _G["GuildTitheDB"].lifetime
+    mock.slash("/shrine")
+    panel = _G["GuildTithePanel"]
+    expect(panel.overview).toBeShown()
+    expect(panel.tabs.overview.caption).toHaveText("|cffffd68aThe Shrine|r")
+    mock.slash("/shrine offerings")
+    expect(panel.donations).toBeShown()
+    mock.slash("/tithe donations")
+    expect(panel.donations).toBeShown()
+    expect(_G["GuildTitheDB"].lifetime).toBe(before)
+    mock.slash("/shrine")
+    expect(panel).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+end
+
+@test("class trainer purchases reduce all three income figures once")
+local function training()
+    mock.slash("/shrine reset confirm")
+    mock.slash("/shrine rate 10")
+    mock.slash("/shrine settings")
+    local db = _G["GuildTitheDB"]
+    local settings = _G["GuildTithePanel"].settings
+    local lifetime = db.lifetime
+    local base = GetMoney()
+    mock.player:setMoney(base + 100000)
+    mock.fireEvent("QUEST_TURNED_IN", 40, 0, 100000)
+    -- Simulate a trainer list. The hook, wallet, event handling and panel
+    -- use the same code as in the game.
+    local original = {}
+    local function replace(api, key, fn)
+        local prior = api[key]
+        original[#original + 1] = function() api[key] = prior end
+        api[key] = fn
+    end
+    local trainer = Enum.TrainerType.General
+    local profession = false
+    local spells = {
+        { "Frostbolt", 20000 }, { "Frost Nova", 2000, "Frost" },
+        { "Blink", 500 }, { "Riding", 3000, "General" }, { "Fireball", 0 },
+    }
+    replace(_G, "GetTrainerServiceInfo", function(i)
+        return spells[i][1], "available", 1, 1, "", spells[i][3]
+    end)
+    replace(_G, "GetTrainerServiceCost", function(i) return spells[i][2], profession end)
+    replace(_G, "IsTradeskillTrainer", function() return profession end)
+    replace(C_Trainer, "GetTrainerType", function() return trainer end)
+    replace(C_SpellBook, "FindSpellBookSlotForSpell", function(name)
+        if name == "Frostbolt" then return 9, Enum.SpellBookSpellBank.Player end
+        if name == "Riding" then return 1, Enum.SpellBookSpellBank.Player end
+    end)
+    replace(C_SpellBook, "GetSpellBookItemSkillLineIndex", function(slot)
+        return slot == 9 and 2 or 1
+    end)
+    replace(C_SpellBook, "GetNumSpellBookSkillLines", function() return 2 end)
+    replace(C_SpellBook, "GetSpellBookSkillLineInfo", function(i)
+        return { name = i == 2 and "Frost" or "General", isGuild = false }
+    end)
+    replace(C_Spell, "GetSpellName", function(id)
+        if id == 1953 then return "Blink" end
+        if id == 33388 then return "Riding" end
+    end)
+
+    local visit = Enum.PlayerInteractionType.Trainer
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", visit)
+    local before = #mock.printed()
+    _G["BuyTrainerService"](1)
+    expect(db.training).toBe(0)
+    mock.player:setMoney(base + 80000)
+    mock.fireEvent("PLAYER_MONEY")
+    expect(db.training).toBe(20000)
+    expect(db.daily.training).toBe(20000)
+    expect(db.weekly.training).toBe(20000)
+    expect(db.spent).toBe(20000)
+    expect(settings.details.training).toHaveText(C_CurrencyInfo.GetCoinTextureString(20000))
+    expect(settings.details.expenses).toHaveText("0c")
+    for _, row in pairs(settings.rows) do
+        expect(row.income).toHaveText(C_CurrencyInfo.GetCoinTextureString(80000))
+        expect(row.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(8000))
+    end
+    expect(#mock.printed()).toBe(before)
+
+    -- Two purchases in one debit, with the first rank learned afterwards.
+    _G["BuyTrainerService"](2)
+    _G["BuyTrainerService"](3)
+    mock.player:setMoney(base + 77500)
+    expect(db.training).toBe(22000)
+    mock.fireEvent("LEARNED_SPELL_IN_SKILL_LINE", 1953, 2, false)
+    mock.fireEvent("LEARNED_SPELL_IN_SKILL_LINE", 1953, 2, false)
+    expect(db.training).toBe(22500)
+    _G["BuyTrainerService"](3)
+    mock.fireEvent("LEARNED_SPELL_IN_SKILL_LINE", 1953, 2, false)
+    mock.player:setMoney(base + 77000)
+    expect(db.training).toBe(23000)
+
+    _G["BuyTrainerService"](4)
+    mock.player:setMoney(base + 74000)
+    mock.fireEvent("LEARNED_SPELL_IN_SKILL_LINE", 33388, 1, false)
+    _G["BuyTrainerService"](5)
+    profession = true
+    _G["BuyTrainerService"](2)
+    mock.player:setMoney(base + 72000)
+    profession = false
+    trainer = Enum.TrainerType.Pet
+    _G["BuyTrainerService"](2)
+    mock.player:setMoney(base + 70000)
+    trainer = Enum.TrainerType.General
+    mock.slash("/shrine spells 20s")
+    expect(db.training).toBe(23000)
+    -- Unsuccessful, stale and cancelled purchases do not count.
+    _G["BuyTrainerService"](2)
+    mock.waitSeconds(6)
+    mock.player:setMoney(base + 68000)
+    _G["BuyTrainerService"](1)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", visit)
+    mock.player:setMoney(base + 48000)
+    expect(db.training).toBe(23000)
+    expect(db.lifetime).toBe(lifetime)
+    expect(db.paid).toBe(0)
+
+    -- Reclassifying a missed purchase leaves net earnings intact.
+    mock.click(settings.amount)
+    mock.typeText(settings.amount, "2g")
+    mock.click(settings.spells)
+    expect(db.training).toBe(43000)
+    expect(settings.rows.net.income).toHaveText(C_CurrencyInfo.GetCoinTextureString(48000))
+    expect(settings.rows.gross.income).toHaveText(C_CurrencyInfo.GetCoinTextureString(57000))
+    mock.click(settings.undo)
+    expect(db.training).toBe(23000)
+    mock.slash("/shrine spells 2g")
+    expect(db.training).toBe(43000)
+    mock.slash("/tithe undo")
+    expect(db.training).toBe(23000)
+
+    -- Same-frame wallet updates can precede a purchase post-hook. A full
+    -- tracking reset also clears any requests still awaiting payment.
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", visit)
+    mock.player:setMoney(base + 46000)
+    _G["BuyTrainerService"](2)
+    expect(db.training).toBe(25000)
+    _G["BuyTrainerService"](1)
+    mock.slash("/shrine reset confirm")
+    mock.player:setMoney(base + 26000)
+    expect(_G["GuildTitheDB"].training).toBe(0)
+    mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", visit)
+    for _, restore in ipairs(original) do restore() end
+    expect(mock.errors()).toEqual({})
+end
