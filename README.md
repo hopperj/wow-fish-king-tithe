@@ -4,15 +4,15 @@
 
 The Fish King demands his tithe. This World of Warcraft Forever addon tracks your gold, counts guild bank deposits as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or posts in guild chat.
 
-**[Download the ZIP](https://github.com/hopperj/wow-tithe/archive/refs/heads/main.zip)** · [Player guide](https://github.com/hopperj/wow-tithe/blob/main/docs/guide.md) · [All commands](https://github.com/hopperj/wow-tithe/blob/main/docs/guide.md#commands)
+**[Download the ZIP](https://github.com/hopperj/wow-fish-king-tithe/archive/refs/heads/main.zip)** · [Player guide](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md) · [All commands](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#commands)
 
 ## Install or update
 
 1. Quit WoW Forever. Download the ZIP above or choose **Code → Download ZIP** on GitHub.
-2. Unzip it and open `wow-tithe-main`. Copy **only the `GuildTithe` folder** into `World of Warcraft/_forever_/Interface/AddOns/`. Keep its name and everything inside it. When updating, replace the previous `GuildTithe` folder.
+2. Unzip it and open `wow-fish-king-tithe-main`. Copy **only the `GuildTithe` folder** into `World of Warcraft/_forever_/Interface/AddOns/`. Keep its name and everything inside it. When updating, replace the previous `GuildTithe` folder.
 3. At character selection, enable **The Fish King's Blood Shrine** under **AddOns**. Log in and click the **crowned Fish King** on the lower-left edge of your minimap or type **`/tithe`**.
 
-If the addon doesn't appear, check that the folder looks like this. Extra folders such as `wow-tithe-main` or a second `GuildTithe` between `AddOns` and the manifest will prevent WoW from finding it.
+If the addon doesn't appear, check that the folder looks like this. Extra folders such as `wow-fish-king-tithe-main` or a second `GuildTithe` between `AddOns` and the manifest will prevent WoW from finding it.
 
 ```text
 World of Warcraft/
@@ -35,7 +35,7 @@ Deposit gold at the guild bank as usual. A 30s deposit brings the tithe down to 
 
 For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, and you can reset any tithe without losing your payment history.
 
-![The King's Ledger showing sample daily, weekly and total figures](https://raw.githubusercontent.com/hopperj/wow-tithe/main/docs/screenshots/overview.png)
+![The King's Ledger showing sample daily, weekly and total figures](https://raw.githubusercontent.com/hopperj/wow-fish-king-tithe/main/docs/screenshots/overview.png)
 
 ## Who is the Fish King?
 
@@ -43,7 +43,7 @@ For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, an
 
 At his coronation, the moon surrendered the tides. A million crabs struck their claws against the seabed, and the bells of every drowned city rang.
 
-Open **The Fish King** tab or type `/shrine king` to learn [what happened to Saltbell](https://github.com/hopperj/wow-tithe/blob/main/docs/addon-description.md#who-is-the-fish-king) when the city paid one copper short.
+Open **The Fish King** tab or type `/shrine king` to learn [what happened to Saltbell](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/addon-description.md#who-is-the-fish-king) when the city paid one copper short.
 
 ## Quick commands
 
@@ -56,4 +56,4 @@ Open **The Fish King** tab or type `/shrine king` to learn [what happened to Sal
 | `/shrine status` | Show your three totals privately |
 | `/shrine help` | List common commands |
 
-**Version 0.8.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-tithe/blob/main/docs/development.md)
+**Version 0.8.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/development.md)
