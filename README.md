@@ -4,12 +4,18 @@
 
 The Fish King demands his tithe. This World of Warcraft Forever addon tracks your earnings, counts gold and items deposited in the guild bank as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or items or posts in guild chat.
 
-**[Download the ZIP](https://github.com/hopperj/wow-fish-king-tithe/archive/refs/heads/main.zip)** · [Player guide](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md) · [All commands](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#commands)
+## Guild price edition · 0.11.0
+
+Install this build on participating characters. Open **Guild prices** or type `/tithe prices`. Communication starts off. Choose **Share** to request and answer prices, even without TSM. Choose **Query** to request prices without replying. Use the same TSM source, normally **DBMarket**. Enter `4306` to check Silk Cloth. Hover over **Saved prices** for each player's latest TSM read.
+
+A character without TSM can answer from saved prices when the original reader goes offline. The original reader and timestamp travel with the price. A newer report can correct a pending entry during its 20-second request window. Older or equal reports leave it alone. The timestamp records when a player read TSM. TSM's underlying data may be older.
+
+**Withdrawals deduct full item value** from your own tribute, even when this increases the amount owed. Choose **Log only** on the pricing page before withdrawing to record future withdrawals without a deduction. Items never change wallet income. Only item IDs and price information are exchanged, along with identifiers and timing for matching requests. No personal balances or transaction records are transmitted. See the [player guide](docs/guide.md) for details.
 
 ## Install or update
 
-1. Quit WoW Forever. Download the ZIP above or choose **Code → Download ZIP** on GitHub.
-2. Unzip it and open `wow-fish-king-tithe-main`. Copy **only the `GuildTithe` folder** into `World of Warcraft/_forever_/Interface/AddOns/`. Keep its name and everything inside it. When updating, replace the previous `GuildTithe` folder.
+1. Quit WoW Forever. Extract the matching guild build or use this source tree.
+2. Copy the entire `GuildTithe` folder into `World of Warcraft/_forever_/Interface/AddOns/`. When updating, back up your prior folder first.
 3. At character selection, enable **The Fish King's Blood Shrine** under **AddOns**. Log in and click the **crowned Fish King** on the lower-left edge of your minimap or type **`/tithe`**.
 
 If the addon doesn't appear, check that the folder looks like this. Extra folders such as `wow-fish-king-tithe-main` or a second `GuildTithe` between `AddOns` and the manifest will prevent WoW from finding it.
@@ -22,7 +28,7 @@ World of Warcraft/
             └── GuildTithe/
                 ├── GuildTithe.toc
                 ├── Art/
-                └── (seven Lua files)
+                └── (eight Lua files)
 ```
 
 ## Paying the Fish King
@@ -33,7 +39,7 @@ Open **Tithe Settings** to choose a percentage and compare gross income, net inc
 
 Deposit gold at the guild bank as usual. A 30s deposit brings the tithe down to **50s**. Each payment counts toward the daily, weekly and total figures in **The King's Ledger**. Open **Blood Offerings** to see your history.
 
-**The King takes flasks, too.** A flask worth 1g pays off 1g of tithe. A stack of five pays off 5g. Click an item in **Blood Offerings** to [set its price](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#item-offerings). The shrine remembers your price for that character. Otherwise it uses Auctionator's last known price if available, then the vendor sell price.
+**The King takes flasks, too.** A flask worth 1g pays off 1g of tithe. A stack of five pays off 5g. Click an item in **Blood Offerings** to edit its price. Saved prices take priority over local TSM, an enabled guild lookup, Auctionator and vendor prices.
 
 For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, and you can reset any tithe without losing your payment history.
 

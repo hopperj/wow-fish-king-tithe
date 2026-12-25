@@ -42,15 +42,43 @@ If a gift is missing, check **Blood Offerings** before adding it with `/tithe pa
 
 Wait for the guild bank tab to load, then deposit the item and keep that tab open until your receipt appears. A flask worth **1g** pays **1g** toward each outstanding tithe. A stack of four pays **4g**. The King takes no percentage of a gift. **Gold in**, **Gold out** and **Other costs** stay the same.
 
-The shrine checks your saved price for that item first. Otherwise it uses the last price available from Auctionator, then the vendor sell price. Auctionator is optional. If neither price is available, the offering appears with **Set price** and earns credit when you price it.
+A manual unit price takes priority, followed by local TSM. In Query and Share modes the shrine can use the newest saved TSM report immediately and check for a newer price. If none is available it records Auctionator's estimate or the vendor value while waiting. **Set price** indicates an unpriced item. A strictly newer reply can update the pending entry in place. A manual edit or skip cancels that entry's pending adjustment. Select **Use guild price** to apply an available report or ask for one on a particular entry.
 
 1. Open **Blood Offerings** with `/tithe offerings`. Hover over an item for the price source and value per unit.
-2. Click the item, enter the price of **one** unit, such as `1g`, and choose **Save price**. The shrine recalculates that gift and remembers the price for future deposits of the same item on this character. Other past gifts keep their recorded prices.
+2. Click the item and enter the price of **one** unit, such as `1g`. Choose **Save price** to recalculate that entry and remember the price for future deposits and withdrawals on this character. Other past entries keep their recorded prices.
 3. Choose **Use auto** to forget the saved price and recalculate the selected gift automatically. Enter `0c` and save to skip a single gift while keeping your saved price.
 
 ![Setting the price per flask for a stack of four](screenshots/appraisal.png)
 
-The shrine matches items leaving your bags with items entering the open bank tab. Switching tabs or closing the bank immediately can cause a missed entry. Unrelated changes to the same item at the same time can also look like a deposit. Check your history first. For a missing item deposit, use `/tithe item 4g` to credit the **whole stack** at the time of the correction. Use `/tithe undo` to reverse that manual entry. To change a recorded item's price, click its row again.
+The shrine matches opposite quantity changes across your bags and the open tab within one second. Wait for a loaded tab and a receipt before switching tabs or closing the bank. Concurrent changes to the same item can mask a transfer or cause a false match. Nothing is imported from past bank logs. Check **Blood Offerings** first. Use `/tithe item 4g` for a missed deposit or `/tithe withdraw 4g` for a missed withdrawal, specifying the **whole stack value**. Undo the last manual adjustment with `/tithe undo`.
+
+### Guild prices and withdrawals
+
+Open **Guild prices** or type `/tithe prices`. The selected modes and sources are underlined. A withdrawal deducts its full value from your character's tribute, allowing negative net tribute. For example, deposit 10 units worth 2s each, then withdraw 4 at the same value. Net tribute is 12s. Click **New withdrawals** to log future withdrawals without changing tribute. Recorded transfers keep the policy active at the time. Gold withdrawals and other characters' transfers are outside this feature.
+
+| Mode | Behavior |
+| --- | --- |
+| Off | No communication. Local TSM can still price items. |
+| Receive only | Save guild reports passively. Click **Use guild price** on a transfer to apply a saved value. |
+| Query | Use saved TSM prices and ask for updates. Never answer queries. |
+| Share | Also answer matching requests from local TSM or your newest saved report. Keep answers to guild requests you heard. |
+
+Both players need this build, the same guild, market and source. Select **DBMarket** for a weighted estimate, **DBRecent** for the latest snapshot estimate or **DBMinBuyout** for the snapshot minimum. TSM data may be stale. Guild responses are self-reported. Use Query or Share only in a guild you trust. The addon never sends amounts owed, balances, stack sizes or transfer directions. Guild members with compatible listeners can see the item ID, sender and request time.
+
+### Saved prices and offline readers
+
+Select an item ID in **Guild prices** and hover over **Saved prices** for the latest observation per original reader, ordered by time. Click it to print the same list privately. The timestamp is when that player read TSM. The TSM snapshot itself may be older. Hover over a transfer in **Blood Offerings** to see the original reader, date and any relay.
+
+With a missing local TSM price, the best saved report applies immediately in Query or Share mode. A guild lookup can improve the estimate during the next 20 seconds. A newer read wins even if its price is lower. Equal times keep the current value. Later checks do not revalue completed entries. Requests for the same item are grouped and limited to one per minute.
+
+Each character saves prices separately by guild, market, item and TSM source. The book keeps up to 32 readers per item and 1,000 item/source combinations across guilds, evicting older data at capacity. No age cutoff applies, so check dates on rarely traded items. Changing modes or reloading clears pending messages. Saved reports survive. Earlier versions had no persistent guild price book. Recording starts with this version.
+
+**Test with three guildmates**
+
+1. On Y with TSM and X without TSM, select **Share** and **DBMarket**. Have X enter `4306` and click **Check guild price**. Verify Y's price and read time on X.
+2. Have Y go offline and X run `/reload`. X must remain online in Share mode.
+3. On Z without TSM, select **Query** or **Share** with the same source and check `4306`. Z should see Y's original price and date via X, unless Z has a newer price. Try a Silk Cloth deposit or withdrawal and inspect the tooltip.
+4. If everyone holding a saved price is offline, Z keeps its existing estimate. The addon has no central server and cannot query an offline client.
 
 ## Who is the Fish King?
 
@@ -93,6 +121,8 @@ All commands work with either `/shrine` or `/tithe`.
 | `/tithe basis net` | Select `gross`, `net` or `loot` |
 | `/tithe paid 2g 5s` | Correct a missed gold deposit |
 | `/tithe item 4g` | Add the total value of a missed item deposit |
+| `/tithe withdraw 4g` | Deduct a missed item withdrawal |
+| `/tithe prices` | Configure guild prices and the withdrawal policy |
 | `/shrine spells 2g` | Mark a missed class spell purchase |
 | `/tithe exclude 50s` | Exclude a receipt |
 | `/tithe undo` | Reverse the last manual entry once |
