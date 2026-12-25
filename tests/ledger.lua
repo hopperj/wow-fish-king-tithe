@@ -243,3 +243,52 @@ end
 assert(not Tithe.reprice(db, db.history[1], 2000, "Custom"))
 assert(Tithe.due(db, "net") == 4000 and db.lifetime == 6000)
 print("Item price corrections, period boundaries and manual offering undo passed")
+
+-- v0.11.0 counted withdrawals, including zero-value "log only" rows. The
+-- weekly balance includes them, the daily one starts later, and the total
+-- goal was reset between the two deductions.
+db = Tithe.newLedger()
+db.depositsOnly = nil
+db.pricing = { mode = 2, code = "M", logOnly = true }
+db.history = {
+    { amount = 10000, source = "item", serial = 1, item = { id = 1, count = 1, unit = 10000 } },
+    { amount = -30000, source = "item", serial = 2, item = { withdrawal = true } },
+    { amount = 0, source = "item", serial = 3, item = { withdrawal = true, logOnly = true } },
+    { amount = -15000, source = "withdraw" },
+    { amount = 5000, source = "manual" },
+}
+db.itemSerial, db.lifetime = 3, -30000
+db.paid, db.itemPaid, db.spent = -30000, -35000, 7000
+db.weekly.paid, db.weekly.itemPaid, db.weekly.spent = -30000, -35000, 7000
+db.daily.afterItem, db.daily.paid, db.daily.spent = 3, 5000, 5000
+db.start = { paid = -20000, afterItem = 2, net = 0, gross = 0, loot = 0 }
+db.last = { field = "paid", amount = 5000, daily = 5000, weekly = 5000, index = 5 }
+Tithe.add(db, "received", 200000)
+Tithe.prepare(db)
+Tithe.prepare(db)
+assert(#db.history == 2 and db.last.index == 2 and db.lifetime == 15000)
+assert(db.paid == 15000 and db.itemPaid == 10000 and db.weekly.itemPaid == 10000)
+assert(db.daily.paid == 5000 and db.daily.itemPaid == 0 and db.start.paid == 10000)
+assert(Tithe.due(db) == 15000 and Tithe.due(db, nil, "weekly") == 5000)
+assert(Tithe.otherExpenses(db) == 2000 and db.pricing.mode == 2 and db.pricing.logOnly == nil)
+assert(not Tithe.record(db, "undo"))
+assert(#db.history == 1 and db.lifetime == 10000 and db.daily.paid == 0)
+assert(not Tithe.reprice(db, db.history[1], 20000, "Custom"))
+assert(db.lifetime == 20000 and db.daily.paid == 0 and Tithe.due(db) == 20000)
+
+-- Remove a final manual deduction with a saved undo record, including its
+-- goal baseline. No prior-period amount may leak into the new day.
+db = Tithe.newLedger()
+db.depositsOnly = nil
+db.history = { { amount = -10000, source = "withdraw" } }
+db.paid, db.itemPaid, db.lifetime = -10000, -10000, -10000
+db.weekly.paid, db.weekly.itemPaid = -10000, -10000
+db.last = { field = "paid", item = true, index = 1, amount = -10000, weekly = -10000 }
+Tithe.resetGoal(db, "weekly")
+Tithe.prepare(db)
+assert(not db.last and #db.history == 0 and db.lifetime == 0 and db.weekly.start.paid == 0)
+for _, name in ipairs(Tithe.scopes) do
+    local p = Tithe.period(db, name)
+    assert(p.paid == 0 and p.itemPaid == 0 and Tithe.due(db, nil, name) == 0)
+end
+print("Legacy withdrawal cleanup, preserved donations, repricing and undo passed")

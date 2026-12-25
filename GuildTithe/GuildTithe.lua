@@ -50,11 +50,6 @@ end
 function Tithe.announceItem(item, updated)
     local gift = ("%d × %s"):format(item.count, item.name)
     local prefix = updated and "Price updated. " or ""
-    if item.withdrawal then
-        local amount = item.logOnly and "logged only" or Tithe.money(Tithe.itemAmount(item, item.unit)) .. " tribute"
-        say(prefix .. "Withdrew " .. gift .. " (" .. amount .. ", " .. item.priceSource .. ").")
-        return
-    end
     if item.unit > 0 then
         say(prefix .. "The King claims " .. gift .. " for " .. Tithe.money(item.unit * item.count)
             .. " in tribute (" .. item.priceSource .. ").")
@@ -73,7 +68,7 @@ local function help()
     say("/tithe goals off hides the tithe owed and silences bank reminders. Use on to restore them.")
     say("The shrine records tribute automatically. /tithe paid 2g5s adds a missed deposit.")
     say("Click an item in Blood Offerings to set its price. /tithe item 1g adds a missed item's total value.")
-    say("/tithe withdraw 1g deducts a missed item withdrawal. /tithe prices opens guild pricing.")
+    say("/tithe prices opens optional guild pricing for item donations.")
     say("Class spells reduce earnings automatically. /shrine spells 2g marks a missed cost.")
     say("/tithe exclude 1g removes a transfer. /tithe undo reverses your last manual edit.")
     say("Seek a pardon with /tithe reset daily, weekly, total or all. Past tribute stays in the ledger.")
@@ -141,7 +136,7 @@ SlashCmdList.GUILDTITHE = function(text)
         status(action)
     elseif action == "reset" and (value == "" or value == "all" or Tithe.periodNames[value]) then
         Tithe.askReset(value == "" and "all" or value)
-    elseif action == "rate" or action == "basis" or action == "paid" or action == "item" or action == "withdraw"
+    elseif action == "rate" or action == "basis" or action == "paid" or action == "item"
         or action == "exclude" or action == "spells"
         or action == "reminders" or action == "goals" or action == "reset"
         or (action == "undo" and value == "") then

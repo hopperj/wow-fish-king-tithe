@@ -12,7 +12,7 @@ The Fish King's Blood Shrine is a WoW Forever addon that tracks your gold and gu
 
 Choose gross income, net income, or loot and quest rewards. Class spell costs come out before the King takes his cut. Earn 10g and spend 2g learning a spell, and the King demands 80s. Deposit 30s in the guild bank and the ledger brings your balance down to 50s.
 
-The King also accepts items. Deposits credit the stack value and withdrawals deduct it unless you choose Log only. Set a unit price or use TSM, an optional guild lookup, Auctionator or vendor prices. Open Guild prices with `/tithe prices`.
+The King also accepts items. Each deposit counts for the full stack value. Taking items from the guild bank leaves your tribute unchanged. Set a unit price or use TSM, an optional guild lookup, Auctionator or vendor prices. Open Guild prices with `/tithe prices`.
 
 - **The King's Ledger** shows your daily, weekly and total tithe. Each offering counts toward all three.
 - **Blood Offerings** records your lifetime tribute and shows the quantity and value of each item deposit.

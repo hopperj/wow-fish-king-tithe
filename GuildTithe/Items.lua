@@ -81,18 +81,17 @@ function Tithe.setItemPrice(entry, text)
     if needsQuote(source) then prices.request(entry) end
 end
 
-local function offer(id, count, link, withdrawal)
+local function offer(id, count, link)
     local name, _, _, _, _, _, _, _, _, _, vendor = C_Item.GetItemInfo(link)
     if issecretvalue(name) then name = nil end
     name = name or link:match("%[(.-)%]") or ("Item " .. id)
     local unit, source, report = GuildTitheDB.itemPrices[id], "Custom"
     if not unit then unit, source, report = automaticPrice(id, link, vendor) end
     if unit * count >= 2^53 then unit, source, report = 0, "Unpriced", nil end
-    local item = { id = id, name = name, count = count, unit = unit, priceSource = source,
-        withdrawal = withdrawal, logOnly = withdrawal and prices.settings().logOnly }
+    local item = { id = id, name = name, count = count, unit = unit, priceSource = source }
     remember(item, report)
     Tithe.sync()
-    local entry = Tithe.donate(GuildTitheDB, Tithe.itemAmount(item, unit), "item", GetServerTime(), item)
+    local entry = Tithe.donate(GuildTitheDB, unit * count, "item", GetServerTime(), item)
     if needsQuote(source) then prices.request(entry) end
     Tithe.announceItem(item)
     Tithe.refresh()
@@ -129,32 +128,34 @@ local function bank(tab)
     return totals, links
 end
 
--- Positive on both sides means a deposit. Negative on both means a
--- withdrawal. Keep the old bank link when the last unit leaves the tab.
+-- The two updates can arrive in either order. Match quantities across the
+-- whole tab and all carried bags so moving or splitting a stack pays nothing.
 local function match(id, side, amount, link)
     if amount == 0 then return end
     local now = GetTime()
     local pending = visit.pending[id]
-    local withdrawal = amount < 0
-    if not pending or now - pending.time > 1 or pending.withdrawal ~= withdrawal then
-        pending = { time = now, bags = 0, bank = 0, withdrawal = withdrawal }
+    if amount < 0 then
+        visit.pending[id] = nil
+        return
+    end
+    if not pending or now - pending.time > 1 then
+        pending = { time = now, out = 0, into = 0 }
         visit.pending[id] = pending
     end
-    pending[side] = pending[side] + math.abs(amount)
+    pending[side] = pending[side] + amount
     pending.link = link or pending.link
-    local count = math.min(pending.bags, pending.bank)
+    local count = math.min(pending.out, pending.into)
     if count > 0 then
-        pending.bags, pending.bank = pending.bags - count, pending.bank - count
-        if pending.bags == 0 and pending.bank == 0 then visit.pending[id] = nil end
-        offer(id, count, pending.link, withdrawal)
+        pending.out, pending.into = pending.out - count, pending.into - count
+        if pending.out == 0 and pending.into == 0 then visit.pending[id] = nil end
+        offer(id, count, pending.link)
     end
 end
 
 local function baseline(tab)
-    local inventory = bags()
-    local contents, links = bank(tab)
+    local inventory, contents = bags(), bank(tab)
     if inventory and contents then
-        return { tab = tab, bags = inventory, bank = contents, links = links, pending = {} }
+        return { tab = tab, bags = inventory, bank = contents, pending = {} }
     end
 end
 
@@ -169,22 +170,22 @@ watcher:SetScript("OnEvent", function(_, event)
         local current = bags()
         if not current then visit = nil return end
         for id, count in pairs(visit.bags) do
-            match(id, "bags", count - (current[id] or 0))
+            match(id, "out", count - (current[id] or 0))
         end
-        for id, count in pairs(current) do
-            if not visit.bags[id] then match(id, "bags", -count) end
+        for id in pairs(current) do
+            if not visit.bags[id] then visit.pending[id] = nil end
         end
         visit.bags = current
     else
         local current, links = bank(tab)
         if not current then visit = nil return end
         for id, count in pairs(current) do
-            match(id, "bank", count - (visit.bank[id] or 0), links[id])
+            match(id, "into", count - (visit.bank[id] or 0), links[id])
         end
-        for id, count in pairs(visit.bank) do
-            if not current[id] then match(id, "bank", -count, visit.links[id]) end
+        for id in pairs(visit.bank) do
+            if not current[id] then visit.pending[id] = nil end
         end
-        visit.bank, visit.links = current, links
+        visit.bank = current
     end
 end)
 

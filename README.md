@@ -4,18 +4,22 @@
 
 The Fish King demands his tithe. This World of Warcraft Forever addon tracks your earnings, counts gold and items deposited in the guild bank as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or items or posts in guild chat.
 
-## Guild price edition · 0.11.0
+**[Download the ZIP](https://github.com/hopperj/wow-fish-king-tithe/archive/refs/heads/main.zip)** · [Player guide](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md) · [All commands](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#commands)
+
+**Only deposits count toward tribute.** Taking items from the guild bank leaves your ledger unchanged. The shrine also ignores matching gold withdrawals when calculating income.
+
+## Optional guild prices
 
 Install this build on participating characters. Open **Guild prices** or type `/tithe prices`. Communication starts off. Choose **Share** to request and answer prices, even without TSM. Choose **Query** to request prices without replying. Use the same TSM source, normally **DBMarket**. Enter `4306` to check Silk Cloth. Hover over **Saved prices** for each player's latest TSM read.
 
 A character without TSM can answer from saved prices when the original reader goes offline. The original reader and timestamp travel with the price. A newer report can correct a pending entry during its 20-second request window. Older or equal reports leave it alone. The timestamp records when a player read TSM. TSM's underlying data may be older.
 
-**Withdrawals deduct full item value** from your own tribute, even when this increases the amount owed. Choose **Log only** on the pricing page before withdrawing to record future withdrawals without a deduction. Items never change wallet income. Only item IDs and price information are exchanged, along with identifiers and timing for matching requests. No personal balances or transaction records are transmitted. See the [player guide](docs/guide.md) for details.
+Guild messages include item IDs, prices, reader names and timing information. Your balances and donation history stay private.
 
 ## Install or update
 
-1. Quit WoW Forever. Extract the matching guild build or use this source tree.
-2. Copy the entire `GuildTithe` folder into `World of Warcraft/_forever_/Interface/AddOns/`. When updating, back up your prior folder first.
+1. Quit WoW Forever. Download the ZIP above or choose **Code → Download ZIP** on GitHub.
+2. Unzip it and open `wow-fish-king-tithe-main`. Copy **only the `GuildTithe` folder** into `World of Warcraft/_forever_/Interface/AddOns/`. Keep its name and everything inside it. When updating, replace the previous `GuildTithe` folder.
 3. At character selection, enable **The Fish King's Blood Shrine** under **AddOns**. Log in and click the **crowned Fish King** on the lower-left edge of your minimap or type **`/tithe`**.
 
 If the addon doesn't appear, check that the folder looks like this. Extra folders such as `wow-fish-king-tithe-main` or a second `GuildTithe` between `AddOns` and the manifest will prevent WoW from finding it.
@@ -59,9 +63,10 @@ Open **The Fish King** tab or type `/shrine king` to learn [what happened to Sal
 | --- | --- |
 | `/shrine` or `/tithe` | Open or close the panel |
 | `/shrine offerings` | View donations |
+| `/shrine prices` | Configure optional guild price lookups |
 | `/shrine settings` | Change the rate or income basis |
 | `/shrine king` | Read the Fish King's full title and the fate of Saltbell |
 | `/shrine status` | Show your three totals privately |
 | `/shrine help` | List common commands |
 
-**Version 0.9.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/development.md)
+**Version 0.11.1** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/development.md)

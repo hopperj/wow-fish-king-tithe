@@ -15,6 +15,60 @@ function Tithe.period(db, scope)
     return db[scope]
 end
 
+local function wasWithdrawal(entry)
+    return entry.source == "withdraw" or (entry.item and entry.item.withdrawal)
+end
+
+-- In 0.11.0 automatic entries have serials, but manual corrections do not.
+-- Walk back to the saved serial and balance to find the active part of the
+-- history. At a tied boundary prefer the shorter span to avoid extra credit.
+local function pastDeductions(db, boundary, paid, itemPaid)
+    local serial, restore = db.itemSerial, 0
+    for i = #db.history, 1, -1 do
+        if serial == boundary and paid == 0 and (not itemPaid or itemPaid == 0) then break end
+        local entry = db.history[i]
+        if entry.serial then
+            if boundary and entry.serial <= boundary then break end
+            serial = entry.serial - 1
+        end
+        if wasWithdrawal(entry) then restore = restore - entry.amount end
+        paid = paid - entry.amount
+        if itemPaid and (entry.source == "item" or entry.source == "withdraw") then
+            itemPaid = itemPaid - entry.amount
+        end
+    end
+    return restore
+end
+
+local function removeWithdrawals(db)
+    if db.pricing then db.pricing.logOnly = nil end
+    -- The last manual correction still has exact period and reset markers.
+    local lastGift = db.last and db.last.index and db.history[db.last.index]
+    if lastGift and lastGift.source == "withdraw" then
+        Tithe.record(db, "undo")
+    end
+    local kept = {}
+    for i, entry in ipairs(db.history) do
+        if wasWithdrawal(entry) then
+            db.lifetime = db.lifetime - entry.amount
+        else
+            kept[#kept + 1] = entry
+            if db.last and db.last.index == i then db.last.index = #kept end
+        end
+    end
+    if #kept == #db.history then return end
+    for _, scope in ipairs(Tithe.scopes) do
+        local p = Tithe.period(db, scope)
+        local restore = pastDeductions(db, p.afterItem, p.paid, p.itemPaid)
+        if p.start then
+            local since = pastDeductions(db, p.start.afterItem, p.paid - p.start.paid)
+            p.start.paid = p.start.paid + math.max(0, restore - since)
+        end
+        p.paid, p.itemPaid = p.paid + restore, p.itemPaid + restore
+    end
+    db.history = kept
+end
+
 -- The original saved data had a single donated total and no transaction dates.
 function Tithe.prepare(db)
     if not db.history then
@@ -28,11 +82,15 @@ function Tithe.prepare(db)
     db.weekly = db.weekly or counters()
     db.itemPrices = db.itemPrices or {}
     db.itemSerial = db.itemSerial or 0
-    -- Older ledgers have only gold donations and may predate spell tracking.
+    -- Older ledgers may predate spell or item tracking.
     for _, scope in ipairs(Tithe.scopes) do
         local p = Tithe.period(db, scope)
         p.training = p.training or 0
         p.itemPaid = p.itemPaid or 0
+    end
+    if not db.depositsOnly then
+        removeWithdrawals(db)
+        db.depositsOnly = true
     end
     if db.reminders == nil then db.reminders = false end
     return db
@@ -65,7 +123,7 @@ end
 
 function Tithe.donate(db, amount, source, timestamp, item)
     Tithe.add(db, "paid", amount)
-    if source == "item" or source == "withdraw" then Tithe.add(db, "itemPaid", amount) end
+    if source == "item" then Tithe.add(db, "itemPaid", amount) end
     db.lifetime = db.lifetime + amount
     local entry = { amount = amount, source = source, time = timestamp, item = item }
     if item then
@@ -76,17 +134,12 @@ function Tithe.donate(db, amount, source, timestamp, item)
     return entry
 end
 
-function Tithe.itemAmount(item, unit)
-    if item.logOnly then return 0 end
-    return unit * item.count * (item.withdrawal and -1 or 1)
-end
-
 -- A player can set the price after leaving the bank. Sequence numbers keep
 -- corrections on the original side of a reset, even in the same second.
 function Tithe.reprice(db, entry, unit, source)
     local item = entry.item
-    if unit * item.count >= 2^53 then return "That stack value is too large." end
-    local amount = Tithe.itemAmount(item, unit)
+    local amount = unit * item.count
+    if amount >= 2^53 then return "That stack value is too large." end
     local delta = amount - entry.amount
     entry.amount, item.unit, item.priceSource = amount, unit, source
     db.lifetime = db.lifetime + delta
@@ -240,14 +293,13 @@ function Tithe.record(db, action, text, timestamp)
             db.last[name] = math.min(amount, available(p))
             p[field] = p[field] + db.last[name]
         end
-    elseif action == "paid" or action == "item" or action == "withdraw" then
+    elseif action == "paid" or action == "item" then
         if action == "paid" and amount > Tithe.otherExpenses(db) then
             return "Record a payment after gold has left your bags this period."
         end
-        if action == "withdraw" then amount = -amount end
         Tithe.donate(db, amount, action == "paid" and "manual" or action, timestamp)
         db.last = { field = "paid", amount = amount, daily = amount, weekly = amount,
-            item = action ~= "paid", index = #db.history }
+            item = action == "item", index = #db.history }
     else
         return "Unknown entry."
     end

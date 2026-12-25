@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: The Fish King's Blood Shrine
-## Notes: Track earnings, guild bank offerings and item withdrawals. Optional guild TSM price lookups. Type /tithe or /tithe prices.
+## Notes: Track earnings and guild bank offerings of gold and items. Optional guild TSM price lookups. Type /tithe or /tithe prices.
 ## IconTexture: Interface\AddOns\GuildTithe\Art\FishKing.tga
-## Version: 0.11.0
+## Version: 0.11.1
 ## OptionalDeps: TradeSkillMaster, Auctionator
 ## SavedVariablesPerCharacter: GuildTitheDB
 

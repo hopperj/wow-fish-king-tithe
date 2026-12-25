@@ -197,7 +197,7 @@ local function appraisal(page)
     label(editor, 14, 96, "Price per item", "GameFontNormal")
     editor.price = input(editor, 136, 84, 128, 20)
     editor.message = label(editor, 14, 126, "")
-    label(editor, 14, 150, muted .. "Save for future transfers too. Enter 0c to skip only this entry.|r")
+    label(editor, 14, 150, muted .. "Save for future deposits too. Enter 0c to skip only this gift.|r")
     local function close()
         editor.price:ClearFocus()
         editor.entry = nil
@@ -221,7 +221,7 @@ local function appraisal(page)
     function editor:showItem(entry)
         local item = entry.item
         self.entry = entry
-        self.title:SetText((item.withdrawal and "Withdrawal   " or "Deposit   ") .. ("%d × %s"):format(item.count, item.name))
+        self.title:SetText(("%d × %s"):format(item.count, item.name))
         self.guild:SetEnabled(Tithe.prices.mode() > 0)
         self.summary:SetText(item.priceSource .. "   •   " .. Tithe.money(item.unit) .. " each   •   "
             .. mint .. Tithe.money(entry.amount) .. "|r in tribute")
@@ -237,7 +237,7 @@ end
 
 local function donations(page)
     local sources = { bank = "Guild bank", manual = "Manual entry", earlier = "Previous total",
-        item = "Item (manual)", withdraw = "Withdrawal (manual)" }
+        item = "Item (manual)" }
     page.number = 1
     label(page, 10, 20, gold .. "Lifetime tribute to the Crown|r", "GameFontNormalLarge")
     page.lifetime = label(page, 510, 20, "", "GameFontNormalLarge", true)
@@ -252,7 +252,7 @@ local function donations(page)
     page.summons:SetPoint("CENTER", 0, 22)
     local invitation = page.empty:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     invitation:SetPoint("CENTER", 0, -8)
-    invitation:SetText(muted .. "Your guild bank transfers appear here.|r")
+    invitation:SetText(muted .. "Your guild bank deposits appear here as tribute.|r")
     page.entries = {}
     for i = 1, pageSize do
         local row = place(CreateFrame("Button", nil, page), 0, 76 + (i - 1) * 34, width, 32)
@@ -270,7 +270,6 @@ local function donations(page)
             if not item then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(item.name)
-            GameTooltip:AddLine(item.withdrawal and (item.logOnly and "Withdrawal (logged only)" or "Withdrawal") or "Deposit")
             GameTooltip:AddLine(item.priceSource .. "   •   " .. Tithe.money(item.unit) .. " each", 1, 1, 1)
             if item.reporter then
                 GameTooltip:AddLine("TSM read by " .. item.reporter .. " on " .. date("%Y-%m-%d %H:%M:%S", item.readAt))
@@ -323,11 +322,9 @@ local function donations(page)
                 row:SetEnabled(item ~= nil)
                 if item then hasItems = true end
                 row.when:SetText(entry.time and date("%Y-%m-%d   %H:%M", entry.time) or "Before this update")
-                row.source:SetText(item and (item.withdrawal and "Out  " or "In  ") .. ("%d × %s"):format(item.count, item.name) or sources[entry.source])
-                local amount = (entry.amount < 0 and "|cffff9988" or mint) .. Tithe.money(entry.amount) .. "|r"
-                if item and item.logOnly then
-                    amount = muted .. "Logged only|r"
-                elseif item and item.unit == 0 then
+                row.source:SetText(item and ("%d × %s"):format(item.count, item.name) or sources[entry.source])
+                local amount = mint .. Tithe.money(entry.amount) .. "|r"
+                if item and item.unit == 0 then
                     amount = item.priceSource == "Skipped" and muted .. "Skipped|r" or gold .. "Set price|r"
                 end
                 row.amount:SetText(amount)
@@ -465,19 +462,15 @@ local function guildPrices(page)
         choices[key].selected = rule(page, 10 + (i - 1) * 169, 161, 163)
     end
     label(page, 10, 177, muted .. "Saved prices show read times. The TSM snapshot may be older.|r", "GameFontHighlightSmall")
-    local toggle = button(page, 10, 194, 500, "", function()
-        local cfg = prices.settings()
-        cfg.logOnly = not cfg.logOnly
-        Tithe.refresh()
-    end)
-    label(page, 10, 244, "Item ID")
-    local id = input(page, 76, 232, 105, 7)
+    rule(page, 10, 196, 500)
+    label(page, 10, 229, "Item ID")
+    local id = input(page, 76, 217, 105, 7)
     local function lookup() id:ClearFocus() prices.lookup(id:GetText()) end
     id:SetScript("OnEnterPressed", lookup)
     id:SetScript("OnEscapePressed", function() id:ClearFocus() end)
     page:SetScript("OnHide", function() id:ClearFocus() end)
-    button(page, 192, 231, 177, "Check guild price", lookup)
-    button(page, 378, 231, 132, "Offerings", function() Tithe.open("donations") end)
+    button(page, 192, 216, 177, "Check guild price", lookup)
+    button(page, 378, 216, 132, "Offerings", function() Tithe.open("donations") end)
     local saved = button(page, 378, 274, 132, "Saved prices", function()
         local itemID = tonumber(id:GetText()) or prices.displayID
         local reports = itemID and prices.reports(itemID)
@@ -523,8 +516,6 @@ local function guildPrices(page)
             "Query. Use saved prices while waiting for newer reports. No replies sent.",
             "Share. Query is on. You can relay a saved price when its reader is offline.",
         })[m])
-        toggle:SetText(cfg.logOnly and "New withdrawals  •  Log only     (click to deduct)" or
-            "New withdrawals  •  Deduct full value     (click to log only)")
         result:SetText(prices.status or "Check an item such as 4306 (Silk Cloth). Saved prices survive reloads.")
     end
 end

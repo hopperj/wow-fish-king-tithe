@@ -4,12 +4,12 @@ local _, Tithe = ...
 -- character's wallet during the same visit before classifying any spending.
 local BANK, TRAINER = Enum.PlayerInteractionType.GuildBanker, Enum.PlayerInteractionType.Trainer
 local TIMEOUT = 5
-local active, recentDebit
+local active, recentChange, ignoreReceipt
 local pending, credited, awaitingSpell = {}, {}, {}
 
 function Tithe.clearRequests()
     pending, credited, awaitingSpell = {}, {}, {}
-    recentDebit = nil
+    recentChange, ignoreReceipt = nil, nil
     Tithe.watchBank(active == BANK)
 end
 
@@ -86,8 +86,8 @@ local function requested(amount, name, classSpell)
     local now = GetTime()
     local request = { amount = amount, name = name, classSpell = classSpell, time = now }
     -- A secure post-hook can run just after a synchronous PLAYER_MONEY.
-    if recentDebit and recentDebit.time == now and recentDebit.amount == amount then
-        recentDebit = nil
+    if recentChange and recentChange.time == now and recentChange.amount == amount then
+        recentChange = nil
         credit(request)
         if active == BANK then Tithe.announceDeposit(amount) end
         Tithe.refresh()
@@ -99,8 +99,19 @@ end
 
 function Tithe.walletChanged(debit)
     if not active or debit == 0 then return end
-    recentDebit = nil
-    if debit < 0 then return end
+    recentChange = nil
+    local receipt = ignoreReceipt
+    ignoreReceipt = nil
+    if debit < 0 then
+        if active ~= BANK then return end
+        local now = GetTime()
+        if receipt and receipt.amount == -debit and now - receipt.time <= TIMEOUT then
+            Tithe.add(GuildTitheDB, "received", debit)
+        else
+            recentChange = { amount = debit, time = now }
+        end
+        return
+    end
     if active == TRAINER and not Tithe.isGeneralTrainer() then return end
     local now = GetTime()
     expire(now)
@@ -120,8 +131,22 @@ function Tithe.walletChanged(debit)
             return
         end
     end
-    recentDebit = { amount = debit, time = now }
+    recentChange = { amount = debit, time = now }
 end
+
+-- A transfer from the guild bank looks like income to PLAYER_MONEY.
+-- Cancel only the matching gain. Keep no log or saved withdrawal counter.
+hooksecurefunc("WithdrawGuildBankMoney", function(amount)
+    if active ~= BANK or issecretvalue(amount) or type(amount) ~= "number" or amount <= 0 then return end
+    local now = GetTime()
+    if recentChange and recentChange.time == now and recentChange.amount == -amount then
+        recentChange = nil
+        Tithe.add(GuildTitheDB, "received", -amount)
+        Tithe.refresh()
+    else
+        ignoreReceipt = { amount = amount, time = now }
+    end
+end)
 
 hooksecurefunc("DepositGuildBankMoney", function(amount)
     if active == BANK then requested(amount) end
