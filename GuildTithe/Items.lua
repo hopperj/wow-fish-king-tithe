@@ -3,10 +3,15 @@ local addonName, Tithe = ...
 local watcher = CreateFrame("Frame")
 local slotsPerTab = 98 -- Seven columns of fourteen in Forever's GuildBankFrame.
 local visit
+local prices = Tithe.prices
 
 -- Store the price used for each offering. Future scans must never rewrite
 -- the value of something already given to the guild.
 local function automaticPrice(id, link, vendor)
+    local localPrice = prices.read(id, prices.settings().code)
+    if localPrice then return localPrice, "TSM " .. prices.source() end
+    local report = prices.cached(id, true)
+    if report then return report.unit, "Guild " .. prices.source(), report end
     local api = Auctionator and Auctionator.API and Auctionator.API.v1
     local lookup = api and ((link and api.GetAuctionPriceByItemLink) or api.GetAuctionPriceByItemID)
     if lookup then
@@ -20,33 +25,71 @@ local function automaticPrice(id, link, vendor)
     return 0, "Unpriced"
 end
 
+local function remember(item, report)
+    item.reporter = report and report.sender
+    item.readAt = report and report.time
+end
+
+function Tithe.applyGuildPrice(entry, report)
+    local problem = Tithe.reprice(GuildTitheDB, entry, report.unit, "Guild " .. prices.source())
+    if problem then return false end
+    remember(entry.item, report)
+    return true
+end
+
+local function needsQuote(source)
+    return source == "Vendor" or source == "Auctionator" or source == "Unpriced"
+end
+
+function Tithe.askPrice(entry)
+    local record = prices.cached(entry.item.id)
+    if record then
+        Tithe.sync()
+        prices.cancel(entry)
+        if not Tithe.applyGuildPrice(entry, record) then return "That stack value is too large." end
+    elseif prices.mode() < 2 then
+        return "No cached price. Enable queries under Guild prices."
+    elseif not prices.request(entry) then
+        return prices.status or "Request unavailable."
+    end
+end
+
 function Tithe.setItemPrice(entry, text)
     Tithe.sync()
     local db, id = GuildTitheDB, entry.item.id
-    local unit, source
+    local unit, source, report
     if text then
-        if text:lower():match("^%s*0c%s*$") then return Tithe.reprice(db, entry, 0, "Skipped") end
-        unit, source = Tithe.parseCoins(text), "Custom"
-        if not unit then return "Enter the price of one item, such as 1g or 25s." end
+        if text:lower():match("^%s*0c%s*$") then
+            unit, source = 0, "Skipped"
+        else
+            unit, source = Tithe.parseCoins(text), "Custom"
+            if not unit then return "Enter the price of one item, such as 1g or 25s." end
+        end
     else
         local _, link, _, _, _, _, _, _, _, _, vendor = C_Item.GetItemInfo(id)
-        unit, source = automaticPrice(id, link, vendor)
+        unit, source, report = automaticPrice(id, link, vendor)
     end
     local problem = Tithe.reprice(db, entry, unit, source)
     if problem then return problem end
-    db.itemPrices[id] = text and unit or nil
+    prices.cancel(entry)
+    remember(entry.item, report)
+    if source ~= "Skipped" then db.itemPrices[id] = text and unit or nil end
+    if needsQuote(source) then prices.request(entry) end
 end
 
-local function offer(id, count, link)
+local function offer(id, count, link, withdrawal)
     local name, _, _, _, _, _, _, _, _, _, vendor = C_Item.GetItemInfo(link)
     if issecretvalue(name) then name = nil end
     name = name or link:match("%[(.-)%]") or ("Item " .. id)
-    local unit, source = GuildTitheDB.itemPrices[id], "Custom"
-    if not unit then unit, source = automaticPrice(id, link, vendor) end
-    if unit * count >= 2^53 then unit, source = 0, "Unpriced" end
-    local item = { id = id, name = name, count = count, unit = unit, priceSource = source }
+    local unit, source, report = GuildTitheDB.itemPrices[id], "Custom"
+    if not unit then unit, source, report = automaticPrice(id, link, vendor) end
+    if unit * count >= 2^53 then unit, source, report = 0, "Unpriced", nil end
+    local item = { id = id, name = name, count = count, unit = unit, priceSource = source,
+        withdrawal = withdrawal, logOnly = withdrawal and prices.settings().logOnly }
+    remember(item, report)
     Tithe.sync()
-    Tithe.donate(GuildTitheDB, count * unit, "item", GetServerTime(), item)
+    local entry = Tithe.donate(GuildTitheDB, Tithe.itemAmount(item, unit), "item", GetServerTime(), item)
+    if needsQuote(source) then prices.request(entry) end
     Tithe.announceItem(item)
     Tithe.refresh()
 end
@@ -82,34 +125,32 @@ local function bank(tab)
     return totals, links
 end
 
--- The two updates can arrive in either order. Match quantities across the
--- whole tab and all carried bags so moving or splitting a stack pays nothing.
+-- Positive on both sides means a deposit. Negative on both means a
+-- withdrawal. Keep the old bank link when the last unit leaves the tab.
 local function match(id, side, amount, link)
     if amount == 0 then return end
     local now = GetTime()
     local pending = visit.pending[id]
-    if amount < 0 then
-        visit.pending[id] = nil
-        return
-    end
-    if not pending or now - pending.time > 1 then
-        pending = { time = now, out = 0, into = 0 }
+    local withdrawal = amount < 0
+    if not pending or now - pending.time > 1 or pending.withdrawal ~= withdrawal then
+        pending = { time = now, bags = 0, bank = 0, withdrawal = withdrawal }
         visit.pending[id] = pending
     end
-    pending[side] = pending[side] + amount
+    pending[side] = pending[side] + math.abs(amount)
     pending.link = link or pending.link
-    local count = math.min(pending.out, pending.into)
+    local count = math.min(pending.bags, pending.bank)
     if count > 0 then
-        pending.out, pending.into = pending.out - count, pending.into - count
-        if pending.out == 0 and pending.into == 0 then visit.pending[id] = nil end
-        offer(id, count, pending.link)
+        pending.bags, pending.bank = pending.bags - count, pending.bank - count
+        if pending.bags == 0 and pending.bank == 0 then visit.pending[id] = nil end
+        offer(id, count, pending.link, withdrawal)
     end
 end
 
 local function baseline(tab)
-    local inventory, contents = bags(), bank(tab)
+    local inventory = bags()
+    local contents, links = bank(tab)
     if inventory and contents then
-        return { tab = tab, bags = inventory, bank = contents, pending = {} }
+        return { tab = tab, bags = inventory, bank = contents, links = links, pending = {} }
     end
 end
 
@@ -124,22 +165,22 @@ watcher:SetScript("OnEvent", function(_, event)
         local current = bags()
         if not current then visit = nil return end
         for id, count in pairs(visit.bags) do
-            match(id, "out", count - (current[id] or 0))
+            match(id, "bags", count - (current[id] or 0))
         end
-        for id in pairs(current) do
-            if not visit.bags[id] then visit.pending[id] = nil end
+        for id, count in pairs(current) do
+            if not visit.bags[id] then match(id, "bags", -count) end
         end
         visit.bags = current
     else
         local current, links = bank(tab)
         if not current then visit = nil return end
         for id, count in pairs(current) do
-            match(id, "into", count - (visit.bank[id] or 0), links[id])
+            match(id, "bank", count - (visit.bank[id] or 0), links[id])
         end
-        for id in pairs(visit.bank) do
-            if not current[id] then visit.pending[id] = nil end
+        for id, count in pairs(visit.bank) do
+            if not current[id] then match(id, "bank", -count, visit.links[id]) end
         end
-        visit.bank = current
+        visit.bank, visit.links = current, links
     end
 end)
 

@@ -65,7 +65,7 @@ end
 
 function Tithe.donate(db, amount, source, timestamp, item)
     Tithe.add(db, "paid", amount)
-    if source == "item" then Tithe.add(db, "itemPaid", amount) end
+    if source == "item" or source == "withdraw" then Tithe.add(db, "itemPaid", amount) end
     db.lifetime = db.lifetime + amount
     local entry = { amount = amount, source = source, time = timestamp, item = item }
     if item then
@@ -73,14 +73,20 @@ function Tithe.donate(db, amount, source, timestamp, item)
         entry.serial = db.itemSerial
     end
     db.history[#db.history + 1] = entry
+    return entry
+end
+
+function Tithe.itemAmount(item, unit)
+    if item.logOnly then return 0 end
+    return unit * item.count * (item.withdrawal and -1 or 1)
 end
 
 -- A player can set the price after leaving the bank. Sequence numbers keep
 -- corrections on the original side of a reset, even in the same second.
 function Tithe.reprice(db, entry, unit, source)
     local item = entry.item
-    local amount = unit * item.count
-    if amount >= 2^53 then return "That stack value is too large." end
+    if unit * item.count >= 2^53 then return "That stack value is too large." end
+    local amount = Tithe.itemAmount(item, unit)
     local delta = amount - entry.amount
     entry.amount, item.unit, item.priceSource = amount, unit, source
     db.lifetime = db.lifetime + delta
@@ -140,6 +146,7 @@ function Tithe.resetGoal(db, scope)
 end
 
 function Tithe.due(db, basis, scope)
+    if db.rate == 0 then return 0 end
     local p = Tithe.period(db, scope)
     basis = basis or db.basis
     local income, paid = Tithe.income(p, basis), p.paid
@@ -233,13 +240,14 @@ function Tithe.record(db, action, text, timestamp)
             db.last[name] = math.min(amount, available(p))
             p[field] = p[field] + db.last[name]
         end
-    elseif action == "paid" or action == "item" then
+    elseif action == "paid" or action == "item" or action == "withdraw" then
         if action == "paid" and amount > Tithe.otherExpenses(db) then
             return "Record a payment after gold has left your bags this period."
         end
-        Tithe.donate(db, amount, action == "item" and "item" or "manual", timestamp)
+        if action == "withdraw" then amount = -amount end
+        Tithe.donate(db, amount, action == "paid" and "manual" or action, timestamp)
         db.last = { field = "paid", amount = amount, daily = amount, weekly = amount,
-            item = action == "item", index = #db.history }
+            item = action ~= "paid", index = #db.history }
     else
         return "Unknown entry."
     end
