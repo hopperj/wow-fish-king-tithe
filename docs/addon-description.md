@@ -2,7 +2,7 @@
 
 ## Short description
 
-The Fish King demands his tithe. Track gold earned, guild bank deposits and the tribute you still owe in WoW Forever.
+The Fish King demands his tithe. Track your gold, count guild bank offerings of coins and items, and see what you still owe in WoW Forever.
 
 ## Full description
 
@@ -12,8 +12,10 @@ The Fish King's Blood Shrine is a WoW Forever addon that tracks your gold and gu
 
 Choose gross income, net income, or loot and quest rewards. Class spell costs come out before the King takes his cut. Earn 10g and spend 2g learning a spell, and the King demands 80s. Deposit 30s in the guild bank and the ledger brings your balance down to 50s.
 
-- **The King's Ledger** shows your daily, weekly and total tithe. Each gold deposit counts toward all three.
-- **Blood Offerings** records your donation history and lifetime tribute.
+The King also accepts items. Deposit a flask worth 1g and your tithe falls by 1g. The shrine uses your saved price, then Auctionator if available, then the vendor sell price. Click an item in Blood Offerings to set its price per unit.
+
+- **The King's Ledger** shows your daily, weekly and total tithe. Each offering counts toward all three.
+- **Blood Offerings** records your lifetime tribute and shows the quantity and value of each item deposit.
 - **Tithe Settings** lets you change the rate, hide the amount owed or enable private bank reminders.
 - **The Fish King** tells the tale of a city that dared to cheat him of a single copper.
 

@@ -10,13 +10,14 @@ local pending, credited, awaitingSpell = {}, {}, {}
 function Tithe.clearRequests()
     pending, credited, awaitingSpell = {}, {}, {}
     recentDebit = nil
+    Tithe.watchBank(active == BANK)
 end
 
 function Tithe.setInteraction(kind, open)
     if kind ~= BANK and kind ~= TRAINER then return end
     if (open and active ~= kind) or (not open and active == kind) then
-        Tithe.clearRequests()
         active = open and kind or nil
+        Tithe.clearRequests()
     end
 end
 

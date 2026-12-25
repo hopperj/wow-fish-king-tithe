@@ -2,7 +2,7 @@
 
 > “I own the sea. You fish by my leave.”
 
-The Fish King demands his tithe. This World of Warcraft Forever addon tracks your gold, counts guild bank deposits as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or posts in guild chat.
+The Fish King demands his tithe. This World of Warcraft Forever addon tracks your earnings, counts gold and items deposited in the guild bank as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or items or posts in guild chat.
 
 **[Download the ZIP](https://github.com/hopperj/wow-fish-king-tithe/archive/refs/heads/main.zip)** · [Player guide](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md) · [All commands](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#commands)
 
@@ -22,7 +22,7 @@ World of Warcraft/
             └── GuildTithe/
                 ├── GuildTithe.toc
                 ├── Art/
-                └── (six Lua files)
+                └── (seven Lua files)
 ```
 
 ## Paying the Fish King
@@ -32,6 +32,8 @@ Click the Fish King to open or close the shrine. Drag the icon around the minima
 Open **Tithe Settings** to choose a percentage and compare gross income, net income, and loot plus quests. The King's cut starts at **10% of gross income**. Class spell costs come out first. Earn 10g and spend 2g learning a class spell, and the King demands 80s.
 
 Deposit gold at the guild bank as usual. A 30s deposit brings the tithe down to **50s**. Each payment counts toward the daily, weekly and total figures in **The King's Ledger**. Open **Blood Offerings** to see your history.
+
+**The King takes flasks, too.** A flask worth 1g pays off 1g of tithe. A stack of five pays off 5g. Click an item in **Blood Offerings** to [set its price](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/guide.md#item-offerings). The shrine remembers your price for that character. Otherwise it uses Auctionator's last known price if available, then the vendor sell price.
 
 For a quieter shrine, turn off **Show tithe owed**. Bank reminders start off, and you can reset any tithe without losing your payment history.
 
@@ -56,4 +58,4 @@ Open **The Fish King** tab or type `/shrine king` to learn [what happened to Sal
 | `/shrine status` | Show your three totals privately |
 | `/shrine help` | List common commands |
 
-**Version 0.8.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/development.md)
+**Version 0.9.0** targets Forever interface `16001`. The addon has been tested in an emulator. Live game verification is still pending. [Development and testing](https://github.com/hopperj/wow-fish-king-tithe/blob/main/docs/development.md)

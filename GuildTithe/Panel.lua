@@ -183,14 +183,64 @@ local function overview(page)
     end
 end
 
+local function appraisal(page)
+    local editor = block(page, 0, 76, width, 202)
+    fill(editor, "BACKGROUND", 0, 0.048, 0.143, 0.163)
+    editor.title = label(editor, 14, 23, "", "GameFontNormalLarge")
+    editor.title:SetWidth(490)
+    editor.title:SetJustifyH("LEFT")
+    editor.title:SetWordWrap(false)
+    editor.summary = label(editor, 14, 51, "")
+    rule(editor, 14, 71, 492)
+    label(editor, 14, 96, "Price per item", "GameFontNormal")
+    editor.price = input(editor, 136, 84, 128, 20)
+    editor.message = label(editor, 14, 126, "")
+    label(editor, 14, 150, muted .. "Save a price for this gift and future deposits of the same item.|r")
+    label(editor, 14, 177, muted .. "Enter 0c to skip this gift only.|r")
+    local function close()
+        editor.price:ClearFocus()
+        editor.entry = nil
+        editor:Hide()
+        Tithe.refresh()
+    end
+    local function apply(text)
+        local problem = Tithe.setItemPrice(editor.entry, text)
+        if problem then editor.message:SetText(gold .. problem .. "|r") else close() end
+    end
+    local function save() apply(editor.price:GetText()) end
+    editor.save = button(editor, 278, 83, 108, "Save price", save)
+    editor.auto = button(editor, 396, 83, 110, "Use auto", function() apply(nil) end)
+    editor.cancel = button(editor, 396, 164, 110, "Cancel", close)
+    editor.price:SetScript("OnEnterPressed", save)
+    editor.price:SetScript("OnEscapePressed", close)
+    function editor:showItem(entry)
+        local item = entry.item
+        self.entry = entry
+        self.title:SetText(("%d × %s"):format(item.count, item.name))
+        self.summary:SetText(item.priceSource .. "   •   " .. Tithe.money(item.unit) .. " each   •   "
+            .. mint .. Tithe.money(entry.amount) .. "|r in tribute")
+        self.price:SetText("")
+        self.message:SetText(muted .. "Enter 1g or 25s. Auto uses Auctionator, then the vendor price.|r")
+        self:Show()
+        Tithe.refresh()
+        self.price:SetFocus()
+    end
+    editor:Hide()
+    return editor
+end
+
 local function donations(page)
-    local sources = { bank = "Guild bank", manual = "Manual entry", earlier = "Previous total" }
+    local sources = { bank = "Guild bank", manual = "Manual entry", earlier = "Previous total",
+        item = "Item (manual)" }
     page.number = 1
     label(page, 10, 20, gold .. "Lifetime tribute to the Crown|r", "GameFontNormalLarge")
     page.lifetime = label(page, 510, 20, "", "GameFontNormalLarge", true)
-    label(page, 12, 59, "Date and local time", "GameFontNormal")
-    label(page, 220, 59, "Source", "GameFontNormal")
-    label(page, 506, 59, "Tribute paid", "GameFontNormal", true)
+    page.headers = block(page, 0, 42, width, 32)
+    label(page.headers, 12, 17, "Date and local time", "GameFontNormal")
+    label(page.headers, 165, 17, "Offering", "GameFontNormal")
+    page.hint = label(page.headers, 228, 17, muted .. "Click an item to price it|r", "GameFontHighlightSmall")
+    label(page.headers, 506, 17, "Tribute paid", "GameFontNormal", true)
+    page.editor = appraisal(page)
     page.empty = block(page, 0, 76, width, 202)
     page.summons = page.empty:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     page.summons:SetPoint("CENTER", 0, 22)
@@ -199,11 +249,26 @@ local function donations(page)
     invitation:SetText(muted .. "Your guild bank deposits appear here as tribute.|r")
     page.entries = {}
     for i = 1, pageSize do
-        local row = block(page, 0, 76 + (i - 1) * 34, width, 32)
+        local row = place(CreateFrame("Button", nil, page), 0, 76 + (i - 1) * 34, width, 32)
         if i % 2 == 1 then fill(row, "BACKGROUND", 0, 0.048, 0.143, 0.163) end
+        fill(row, "HIGHLIGHT", 0, 1, 0.83, 0.43, 0.12)
         row.when = label(row, 12, 16, "")
-        row.source = label(row, 220, 16, "")
+        row.source = label(row, 165, 16, "")
+        row.source:SetWidth(212)
+        row.source:SetJustifyH("LEFT")
+        row.source:SetWordWrap(false)
         row.amount = label(row, 506, 16, "", nil, true)
+        row:SetScript("OnClick", function(self) page.editor:showItem(self.entry) end)
+        row:SetScript("OnEnter", function(self)
+            local item = self.entry.item
+            if not item then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(item.name)
+            GameTooltip:AddLine(item.priceSource .. "   •   " .. Tithe.money(item.unit) .. " each", 1, 1, 1)
+            GameTooltip:AddLine("Click to set the King's price.")
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         page.entries[i] = row
     end
     page.prev = button(page, 6, 291, 108, "Newer scroll", function()
@@ -216,25 +281,45 @@ local function donations(page)
     end)
     page.count = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     page.count:SetPoint("TOP", 0, -297)
+    page:SetScript("OnHide", function(self)
+        self.editor:Hide()
+        self.editor.entry = nil
+        self.editor.price:ClearFocus()
+    end)
     function page:update(db)
         local n = #db.history
         local pages = math.max(1, math.ceil(n / pageSize))
         self.number = math.min(pages, math.max(1, self.number))
         self.lifetime:SetText(mint .. Tithe.money(db.lifetime) .. "|r")
+        local browsing = not self.editor:IsShown()
+        self.headers:SetShown(browsing)
+        self.prev:SetShown(browsing)
+        self.next:SetShown(browsing)
+        self.count:SetShown(browsing)
         self.empty:SetShown(n == 0)
         self.summons:SetText(Tithe.showGoals(db) and '"Must I send the eels to collect?"' or "The Blood Shrine lies still.")
         self.prev:SetEnabled(self.number > 1)
         self.next:SetEnabled(self.number < pages)
         self.count:SetText(("Scroll %d of %d"):format(self.number, pages))
+        local hasItems = false
         for i, row in ipairs(self.entries) do
             local entry = db.history[n - (self.number - 1) * pageSize - i + 1]
-            row:SetShown(entry ~= nil)
+            row.entry = entry
+            row:SetShown(browsing and entry ~= nil)
             if entry then
+                local item = entry.item
+                row:SetEnabled(item ~= nil)
+                if item then hasItems = true end
                 row.when:SetText(entry.time and date("%Y-%m-%d   %H:%M", entry.time) or "Before this update")
-                row.source:SetText(sources[entry.source])
-                row.amount:SetText(mint .. Tithe.money(entry.amount) .. "|r")
+                row.source:SetText(item and ("%d × %s"):format(item.count, item.name) or sources[entry.source])
+                local amount = mint .. Tithe.money(entry.amount) .. "|r"
+                if item and item.unit == 0 then
+                    amount = item.priceSource == "Skipped" and muted .. "Skipped|r" or gold .. "Set price|r"
+                end
+                row.amount:SetText(amount)
             end
         end
+        self.hint:SetShown(hasItems)
     end
 end
 

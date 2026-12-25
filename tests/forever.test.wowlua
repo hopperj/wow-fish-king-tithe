@@ -556,3 +556,211 @@ local function decree()
     expect(view.decree).toHaveText('"Even the sharks bow to my crown."')
     expect(mock.errors()).toEqual({})
 end
+
+-- Both inventories are simulated. The bank watcher, ledger and panel are real.
+local function guildItems()
+    local state = { tab = 1, carried = 12, bank = 4, other = 0, vendor = 1250, auction = 10000 }
+    local link = "|cff1eff00|Hitem:13512::::::::|h[Flask of Supreme Power]|h|r"
+    local originals = {}
+    local function replace(api, key, fn)
+        local prior = api[key]
+        originals[#originals + 1] = function() api[key] = prior end
+        api[key] = fn
+    end
+    replace(_G, "GetCurrentGuildBankTab", function() return state.tab end)
+    replace(_G, "GetGuildBankItemInfo", function(_, slot)
+        if slot == 1 and state.bank > 0 then return 123, state.bank end
+        if slot == 98 and state.other > 0 then return 123, state.other end
+    end)
+    replace(_G, "GetGuildBankItemLink", function() return link end)
+    replace(C_Container, "GetContainerNumSlots", function(bag) return bag == 0 and 1 or 0 end)
+    replace(C_Container, "GetContainerItemInfo", function()
+        if state.carried > 0 then return { itemID = 13512, stackCount = state.carried, hyperlink = link, quality = 2, iconFileID = 123 } end
+    end)
+    local getInfo = C_Item.GetItemInfo
+    replace(C_Item, "GetItemInfo", function(item)
+        if item ~= 13512 and item ~= link then return getInfo(item) end
+        return "Flask of Supreme Power", link, 2, 50, 50, "", "", 5, "", 123, state.vendor
+    end)
+    replace(_G, "Auctionator", { API = { v1 = {
+        GetAuctionPriceByItemLink = function(caller, key)
+            if caller == "GuildTithe" and key == link then return state.auction end
+        end,
+    } } })
+    function state:bagChange(delta)
+        self.carried = self.carried + delta
+        mock.fireEvent("BAG_UPDATE_DELAYED")
+    end
+    function state:bankChange(delta)
+        self.bank = self.bank + delta
+        mock.fireEvent("GUILDBANKBAGSLOTS_CHANGED")
+    end
+    function state:open()
+        mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", Enum.PlayerInteractionType.GuildBanker)
+        self:bankChange(0)
+    end
+    function state:close()
+        mock.fireEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", Enum.PlayerInteractionType.GuildBanker)
+    end
+    function state:restore()
+        self:close()
+        for _, restore in ipairs(originals) do restore() end
+    end
+    state:open()
+    return state
+end
+
+@test("a 1g flask pays the full 1g and a stack pays per item without changing net earnings")
+local function itemOfferings()
+    mock.slash("/tithe reset confirm")
+    mock.slash("/tithe rate 10")
+    mock.slash("/tithe basis net")
+    local db = _G["GuildTitheDB"]
+    local lifetime, n = db.lifetime, #db.history
+    local base = GetMoney()
+    mock.player:setMoney(base + 510000)
+    mock.player:setMoney(base + 500000)
+    local state = guildItems()
+    state:bagChange(-1)
+    expect(db.paid).toBe(0)
+    state:bankChange(1)
+    state:bankChange(0)
+    state:bagChange(0)
+    expect(db.paid).toBe(10000)
+    expect(db.daily.paid).toBe(10000)
+    expect(db.weekly.paid).toBe(10000)
+    expect(#db.history).toBe(n + 1)
+    expect(db.history[n + 1].item.priceSource).toBe("Auctionator")
+    mock.slash("/tithe settings")
+    local panel = _G["GuildTithePanel"]
+    expect(panel.settings.rows.net.income).toHaveText(C_CurrencyInfo.GetCoinTextureString(500000))
+    expect(panel.settings.rows.net.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(40000))
+    state:bankChange(3)
+    state:bagChange(-3)
+    expect(db.paid).toBe(40000)
+    expect(db.lifetime).toBe(lifetime + 40000)
+    expect(db.history[n + 2].item.count).toBe(3)
+    expect(db.history[n + 2].item.unit).toBe(10000)
+    expect(db.received).toBe(510000)
+    expect(db.spent).toBe(10000)
+    expect(panel.settings.details.expenses).toHaveText(C_CurrencyInfo.GetCoinTextureString(10000))
+    expect(panel.settings.rows.net.due).toHaveText(C_CurrencyInfo.GetCoinTextureString(10000))
+    mock.click(panel.tabs.donations)
+    local log = panel.donations
+    expect(log.entries[1].source).toHaveText("3 × Flask of Supreme Power")
+    expect(log.entries[1].amount).toHaveText("|cffa1e5c5" .. C_CurrencyInfo.GetCoinTextureString(30000) .. "|r")
+    state:restore()
+    expect(mock.errors()).toEqual({})
+end
+
+@test("ignore bank rearrangement, withdrawals, stale updates, other players and tab changes")
+local function bankNoise()
+    mock.slash("/tithe reset confirm")
+    local db = _G["GuildTitheDB"]
+    local state = guildItems()
+    state.other = 2
+    state:bankChange(-2)
+    state:bagChange(0)
+    state:bankChange(-1)
+    state:bagChange(1)
+    state:bankChange(1)
+    expect(db.paid).toBe(0)
+    mock.waitSeconds(2)
+    state:bagChange(-1)
+    expect(db.paid).toBe(0)
+    state.tab = 2
+    state:bankChange(5)
+    state:bagChange(-1)
+    state:close()
+    state:bankChange(1)
+    state:open()
+    state:bankChange(1)
+    expect(db.paid).toBe(0)
+    state:restore()
+    expect(mock.errors()).toEqual({})
+end
+
+@test("set a flask's unit price once, restore automatic prices and keep old gifts across resets")
+local function appraisals()
+    mock.slash("/tithe reset confirm")
+    local db = _G["GuildTitheDB"]
+    local lifetime = db.lifetime
+    local state = guildItems()
+    local auctionator = _G["Auctionator"]
+    _G["Auctionator"] = nil
+    state:bagChange(-2)
+    state:bankChange(2)
+    expect(db.itemPaid).toBe(2500)
+    local first = db.history[#db.history]
+    expect(first.item.priceSource).toBe("Vendor")
+    mock.slash("/shrine offerings")
+    local log = _G["GuildTithePanel"].donations
+    local editor = log.editor
+    mock.click(log.entries[1])
+    expect(editor).toBeShown()
+    mock.typeText(editor.price, "1")
+    mock.click(editor.save)
+    expect(editor).toBeShown()
+    expect(db.paid).toBe(2500)
+    mock.click(editor.cancel)
+    mock.click(log.entries[1])
+    mock.typeText(editor.price, "1g")
+    mock.pressKey("ENTER")
+    expect(editor).never.toBeShown()
+    expect(first.amount).toBe(20000)
+    expect(db.itemPrices[13512]).toBe(10000)
+    expect(db.daily.paid).toBe(20000)
+    expect(db.weekly.paid).toBe(20000)
+    expect(db.lifetime).toBe(lifetime + 20000)
+
+    _G["Auctionator"] = auctionator
+    state.auction = 5000
+    state:bagChange(-1)
+    state:bankChange(1)
+    expect(db.paid).toBe(30000)
+    expect(db.history[#db.history].item.priceSource).toBe("Custom")
+    mock.slash("/tithe reset confirm")
+    db = _G["GuildTitheDB"]
+    expect(db.itemPrices[13512]).toBe(10000)
+    mock.click(log.entries[1])
+    mock.click(editor.auto)
+    expect(db.itemPrices[13512] == nil).toBe(true)
+    expect(db.history[#db.history].item.priceSource).toBe("Auctionator")
+    expect(first.amount).toBe(20000)
+    expect(db.lifetime).toBe(lifetime + 25000)
+    expect(db.paid).toBe(0)
+    expect(db.daily.paid).toBe(0)
+    expect(db.weekly.paid).toBe(0)
+
+    state.vendor, state.auction = 0, nil
+    state:bankChange(1)
+    state:bagChange(-1)
+    expect(db.paid).toBe(0)
+    expect(db.history[#db.history].item.priceSource).toBe("Unpriced")
+    expect(log.entries[1].amount).toHaveText("|cffffd68aSet price|r")
+    mock.click(log.entries[1])
+    mock.typeText(editor.price, "35s")
+    mock.click(editor.save)
+    expect(db.paid).toBe(3500)
+    expect(db.history[#db.history].item.priceSource).toBe("Custom")
+    mock.click(log.entries[1])
+    mock.typeText(editor.price, "0c")
+    mock.click(editor.save)
+    expect(db.itemPrices[13512]).toBe(3500)
+    expect(db.paid).toBe(0)
+    expect(log.entries[1].amount).toHaveText("|cffaccacbSkipped|r")
+    state:bagChange(-1)
+    state:bankChange(1)
+    expect(db.paid).toBe(3500)
+    state:restore()
+
+    mock.slash("/tithe item 1g")
+    expect(db.paid).toBe(13500)
+    expect(db.spent).toBe(0)
+    expect(log.entries[1].source).toHaveText("Item (manual)")
+    mock.slash("/tithe undo")
+    expect(db.paid).toBe(3500)
+    expect(db.itemPaid).toBe(3500)
+    expect(db.lifetime).toBe(lifetime + 28500)
+    expect(mock.errors()).toEqual({})
+end

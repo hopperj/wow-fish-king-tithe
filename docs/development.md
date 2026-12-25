@@ -8,6 +8,10 @@ The [artwork notes](artwork/README.md) live outside the install folder. The ZIP 
 
 [Transactions.lua](../GuildTithe/Transactions.lua) uses [secure post-hooks](https://warcraft.wiki.gg/wiki/API%3Ahooksecurefunc) on `DepositGuildBankMoney` and `BuyTrainerService`. It matches each request to a wallet debit in the same frame or within five seconds while the bank or trainer stays open. Delayed or mixed transactions and custom interfaces that bypass the hooks can be missed.
 
+[Items.lua](../GuildTithe/Items.lua) listens for `BAG_UPDATE_DELAYED` and `GUILDBANKBAGSLOTS_CHANGED` during a guild bank visit. The first tab update establishes a baseline. For each item ID, a decrease across carried bags and an increase across the open tab must occur within one second, in either order. The smaller quantity is credited. This handles split stacks without reading guild logs. Simultaneous unrelated changes to the same item can coincide, and late updates can be missed.
+
+Prices are copper per unit. A character's override takes priority over Auctionator's optional v1 API and the sell price from `C_Item.GetItemInfo`. An unpriced item stays in history at zero until valued. Each period's `paid` includes `itemPaid`, so only `paid - itemPaid` offsets wallet debits. The serial number of an item offering places corrections on the right side of a goal reset, a new day or week, or a full tracking reset.
+
 [Training.lua](../GuildTithe/Training.lua) checks the [trainer type](https://warcraft.wiki.gg/wiki/API%3AC_Trainer.GetTrainerType) and [price](https://warcraft.wiki.gg/wiki/API_GetTrainerServiceCost). It looks for a class tab in the player's [spellbook](https://warcraft.wiki.gg/wiki/API%3AC_SpellBook.FindSpellBookSlotForSpell) or a matching trainer category. For newly learned spells it can also match a [spell learned event](https://warcraft.wiki.gg/wiki/LEARNED_SPELL_IN_SKILL_LINE). Unrecognized purchases stay in **Other costs**.
 
 ## Testing
@@ -15,6 +19,8 @@ The [artwork notes](artwork/README.md) live outside the install folder. The ZIP 
 Run `lua5.1 tests/ledger.lua` for the calculation and upgrade checks. With [wowlua](https://wowlua.dev/docs/guide/testing), Python 3 and Forever installed, run `sh tests/run-forever.sh` for the UI and event tests. The screenshots use simulated donations in wowlua 0.13.18 with the UI from Forever 1.60.1.71542.
 
 For a live check, compare **Tithe Settings** before and after learning a class spell. **Class spells** should increase by the price, **Other costs** should stay the same and all three income figures should fall by that price. Your next bank deposit should appear once in **Blood Offerings** and reduce each outstanding tithe. Run `/reload` and verify that the same entry and totals remain.
+
+For items, deposit one flask into a loaded tab, set its price to 1g, then deposit a stack of three. Expect two entries worth a combined 4g. Confirm that net income stays unchanged, moving a stack between slots adds no credit and the saved price survives `/reload`. Repeat with **Use auto** and check the price source.
 
 ## Packaging
 

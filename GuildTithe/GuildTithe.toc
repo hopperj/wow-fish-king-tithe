@@ -1,12 +1,13 @@
 ## Interface: 16001
 ## Title: The Fish King's Blood Shrine
-## Notes: The Fish King demands his tithe. Track gold, tribute and guild bank deposits privately. Click his crown or type /tithe.
+## Notes: The Fish King demands his tithe. Track earnings and guild bank offerings of gold and items. Click his crown or type /tithe.
 ## IconTexture: Interface\AddOns\GuildTithe\Art\FishKing.tga
-## Version: 0.8.0
+## Version: 0.9.0
 ## SavedVariablesPerCharacter: GuildTitheDB
 
 Ledger.lua
 Training.lua
+Items.lua
 Transactions.lua
 Loot.lua
 Panel.lua

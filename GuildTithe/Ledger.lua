@@ -6,7 +6,8 @@ Tithe.scopes = { "daily", "weekly", "total" }
 Tithe.periodNames = { daily = "Daily", weekly = "Weekly", total = "Total" }
 
 local function counters()
-    return { received = 0, spent = 0, loot = 0, quests = 0, excluded = 0, paid = 0, training = 0 }
+    return { received = 0, spent = 0, loot = 0, quests = 0, excluded = 0, paid = 0,
+        itemPaid = 0, training = 0 }
 end
 
 function Tithe.period(db, scope)
@@ -25,10 +26,13 @@ function Tithe.prepare(db)
     end
     db.daily = db.daily or counters()
     db.weekly = db.weekly or counters()
-    -- Earlier versions recorded spell purchases only as ordinary spending.
+    db.itemPrices = db.itemPrices or {}
+    db.itemSerial = db.itemSerial or 0
+    -- Older ledgers have only gold donations and may predate spell tracking.
     for _, scope in ipairs(Tithe.scopes) do
         local p = Tithe.period(db, scope)
         p.training = p.training or 0
+        p.itemPaid = p.itemPaid or 0
     end
     if db.reminders == nil then db.reminders = false end
     return db
@@ -46,6 +50,7 @@ function Tithe.advance(db, scope, now, seconds)
     local p = db[scope]
     if p.endsAt and now >= p.endsAt then
         p = counters()
+        p.afterItem = db.itemSerial
         db[scope] = p
         if db.last then db.last[scope] = nil end
     end
@@ -58,10 +63,36 @@ function Tithe.add(db, field, amount)
     db.weekly[field] = db.weekly[field] + amount
 end
 
-function Tithe.donate(db, amount, source, timestamp)
+function Tithe.donate(db, amount, source, timestamp, item)
     Tithe.add(db, "paid", amount)
+    if source == "item" then Tithe.add(db, "itemPaid", amount) end
     db.lifetime = db.lifetime + amount
-    db.history[#db.history + 1] = { amount = amount, source = source, time = timestamp }
+    local entry = { amount = amount, source = source, time = timestamp, item = item }
+    if item then
+        db.itemSerial = db.itemSerial + 1
+        entry.serial = db.itemSerial
+    end
+    db.history[#db.history + 1] = entry
+end
+
+-- A player can set the price after leaving the bank. Sequence numbers keep
+-- corrections on the original side of a reset, even in the same second.
+function Tithe.reprice(db, entry, unit, source)
+    local item = entry.item
+    local amount = unit * item.count
+    if amount >= 2^53 then return "That stack value is too large." end
+    local delta = amount - entry.amount
+    entry.amount, item.unit, item.priceSource = amount, unit, source
+    db.lifetime = db.lifetime + delta
+    for _, scope in ipairs(Tithe.scopes) do
+        local p = Tithe.period(db, scope)
+        if entry.serial > (p.afterItem or 0) then
+            p.paid, p.itemPaid = p.paid + delta, p.itemPaid + delta
+            if p.start and entry.serial <= (p.start.afterItem or 0) then
+                p.start.paid = p.start.paid + delta
+            end
+        end
+    end
 end
 
 -- Keep only the live balance in memory. Money held before login isn't income.
@@ -78,7 +109,10 @@ function Tithe.observe(db, previous, current)
 end
 
 function Tithe.otherExpenses(p)
-    return math.max(0, p.spent - p.paid - p.training)
+    -- Only gold offerings left the wallet. Item credit reduces the tithe
+    -- without changing net income or how much spending can be reclassified.
+    local goldPaid = p.paid - p.itemPaid
+    return math.max(0, p.spent - goldPaid - p.training)
 end
 
 function Tithe.income(p, basis)
@@ -96,7 +130,7 @@ function Tithe.resetGoal(db, scope)
     for _, name in ipairs(Tithe.scopes) do
         if scope == "all" or scope == name then
             local p = Tithe.period(db, name)
-            p.start = { paid = p.paid }
+            p.start = { paid = p.paid, afterItem = db.itemSerial }
             for _, basis in ipairs(Tithe.bases) do
                 p.start[basis] = Tithe.income(p, basis)
             end
@@ -152,10 +186,11 @@ local function undo(db)
         local delta = name == "total" and last.amount or last[name]
         if delta then
             p[last.field] = p[last.field] - delta
+            if last.item then p.itemPaid = p.itemPaid - delta end
             if p.start and last[name .. "Reset"] then
                 if last.field == "paid" then
                     p.start.paid = p.start.paid - delta
-                    p.start.net = p.start.net - delta
+                    if not last.item then p.start.net = p.start.net - delta end
                 elseif last.field == "training" then
                     p.start.gross = p.start.gross + delta
                     p.start.loot = p.start.loot + delta
@@ -198,13 +233,13 @@ function Tithe.record(db, action, text, timestamp)
             db.last[name] = math.min(amount, available(p))
             p[field] = p[field] + db.last[name]
         end
-    elseif action == "paid" then
-        if amount > Tithe.otherExpenses(db) then
+    elseif action == "paid" or action == "item" then
+        if action == "paid" and amount > Tithe.otherExpenses(db) then
             return "Record a payment after gold has left your bags this period."
         end
-        Tithe.donate(db, amount, "manual", timestamp)
+        Tithe.donate(db, amount, action == "item" and "item" or "manual", timestamp)
         db.last = { field = "paid", amount = amount, daily = amount, weekly = amount,
-            index = #db.history }
+            item = action == "item", index = #db.history }
     else
         return "Unknown entry."
     end

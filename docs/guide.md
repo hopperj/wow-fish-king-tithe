@@ -34,9 +34,23 @@ Each payment counts toward all three tides. Read the rows separately. In the pre
 
 Open **Blood Offerings** for your lifetime tribute and a list of deposits, newest first. Use **Older scroll** and **Newer scroll** to browse. Each entry shows its local date, time, amount and source. Versions before 0.3 saved only a combined donation amount, shown as **Previous total**.
 
-Deposit gold normally through the bank dialog or drag coins into the guild bank. Leave it open until the private receipt appears. Only your own gold deposits count. The addon does not import past bank logs or assign a gold value to items.
+Deposit gold normally through the bank dialog or drag coins into the guild bank. Leave it open until the private receipt appears. The shrine starts with your own deposits while the addon is running. It does not import past bank logs.
 
 If a gift is missing, check **Blood Offerings** before adding it with `/tithe paid 2g 5s`. This records a manual entry at the time of the correction. It can reclassify up to the amount in **Other costs**. During the bank visit the addon blocks manual entries matching a pending or automatically counted deposit.
+
+### Item offerings
+
+Wait for the guild bank tab to load, then deposit the item and keep that tab open until your receipt appears. A flask worth **1g** pays **1g** toward each outstanding tithe. A stack of four pays **4g**. The King takes no percentage of a gift. **Gold in**, **Gold out** and **Other costs** stay the same.
+
+The shrine checks your saved price for that item first. Otherwise it uses the last price available from Auctionator, then the vendor sell price. Auctionator is optional. If neither price is available, the offering appears with **Set price** and earns credit when you price it.
+
+1. Open **Blood Offerings** with `/tithe offerings`. Hover over an item for the price source and value per unit.
+2. Click the item, enter the price of **one** unit, such as `1g`, and choose **Save price**. The shrine recalculates that gift and remembers the price for future deposits of the same item on this character. Other past gifts keep their recorded prices.
+3. Choose **Use auto** to forget the saved price and recalculate the selected gift automatically. Enter `0c` and save to skip a single gift while keeping your saved price.
+
+![Setting the price per flask for a stack of four](screenshots/appraisal.png)
+
+The shrine matches items leaving your bags with items entering the open bank tab. Switching tabs or closing the bank immediately can cause a missed entry. Unrelated changes to the same item at the same time can also look like a deposit. Check your history first. For a missing item deposit, use `/tithe item 4g` to credit the **whole stack** at the time of the correction. Use `/tithe undo` to reverse that manual entry. To change a recorded item's price, click its row again.
 
 ## Who is the Fish King?
 
@@ -77,7 +91,8 @@ All commands work with either `/shrine` or `/tithe`.
 | `/tithe goals off`, `/tithe reminders off` | Hide the tithe owed or silence reminders. Use `on` to restore. |
 | `/tithe rate 7.5` | Set a personal rate of 7.5% |
 | `/tithe basis net` | Select `gross`, `net` or `loot` |
-| `/tithe paid 2g 5s` | Correct a missed donation |
+| `/tithe paid 2g 5s` | Correct a missed gold deposit |
+| `/tithe item 4g` | Add the total value of a missed item deposit |
 | `/shrine spells 2g` | Mark a missed class spell purchase |
 | `/tithe exclude 50s` | Exclude a receipt |
 | `/tithe undo` | Reverse the last manual entry once |

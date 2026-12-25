@@ -1,0 +1,154 @@
+local addonName, Tithe = ...
+
+local watcher = CreateFrame("Frame")
+local slotsPerTab = 98 -- Seven columns of fourteen in Forever's GuildBankFrame.
+local visit
+
+-- Store the price used for each offering. Future scans must never rewrite
+-- the value of something already given to the guild.
+local function automaticPrice(id, link, vendor)
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    local lookup = api and ((link and api.GetAuctionPriceByItemLink) or api.GetAuctionPriceByItemID)
+    if lookup then
+        local key = lookup == api.GetAuctionPriceByItemLink and link or id
+        local ok, value = pcall(lookup, addonName, key)
+        if ok and not issecretvalue(value) and type(value) == "number" and value >= 1 and value < 2^53 then
+            return math.floor(value), "Auctionator"
+        end
+    end
+    if not issecretvalue(vendor) and vendor and vendor > 0 then return vendor, "Vendor" end
+    return 0, "Unpriced"
+end
+
+function Tithe.setItemPrice(entry, text)
+    Tithe.sync()
+    local db, id = GuildTitheDB, entry.item.id
+    local unit, source
+    if text then
+        if text:lower():match("^%s*0c%s*$") then return Tithe.reprice(db, entry, 0, "Skipped") end
+        unit, source = Tithe.parseCoins(text), "Custom"
+        if not unit then return "Enter the price of one item, such as 1g or 25s." end
+    else
+        local _, link, _, _, _, _, _, _, _, _, vendor = C_Item.GetItemInfo(id)
+        unit, source = automaticPrice(id, link, vendor)
+    end
+    local problem = Tithe.reprice(db, entry, unit, source)
+    if problem then return problem end
+    db.itemPrices[id] = text and unit or nil
+end
+
+local function offer(id, count, link)
+    local name, _, _, _, _, _, _, _, _, _, vendor = C_Item.GetItemInfo(link)
+    if issecretvalue(name) then name = nil end
+    name = name or link:match("%[(.-)%]") or ("Item " .. id)
+    local unit, source = GuildTitheDB.itemPrices[id], "Custom"
+    if not unit then unit, source = automaticPrice(id, link, vendor) end
+    if unit * count >= 2^53 then unit, source = 0, "Unpriced" end
+    local item = { id = id, name = name, count = count, unit = unit, priceSource = source }
+    Tithe.sync()
+    Tithe.donate(GuildTitheDB, count * unit, "item", GetServerTime(), item)
+    Tithe.announceItem(item)
+    Tithe.refresh()
+end
+
+local function bags()
+    local totals = {}
+    for bag = Enum.BagIndex.Backpack, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info then
+                if issecretvalue(info.itemID) or issecretvalue(info.stackCount) then return end
+                totals[info.itemID] = (totals[info.itemID] or 0) + info.stackCount
+            end
+        end
+    end
+    return totals
+end
+
+local function bank(tab)
+    local totals, links = {}, {}
+    for slot = 1, slotsPerTab do
+        local texture, count = GetGuildBankItemInfo(tab, slot)
+        if issecretvalue(texture) or issecretvalue(count) then return end
+        if texture and count and count > 0 then
+            local link = GetGuildBankItemLink(tab, slot)
+            if issecretvalue(link) then return end
+            local id = link and tonumber(link:match("item:(%d+)"))
+            if not id then return end -- Never treat an incomplete tab as empty.
+            totals[id] = (totals[id] or 0) + count
+            links[id] = link
+        end
+    end
+    return totals, links
+end
+
+-- The two updates can arrive in either order. Match quantities across the
+-- whole tab and all carried bags so moving or splitting a stack pays nothing.
+local function match(id, side, amount, link)
+    if amount == 0 then return end
+    local now = GetTime()
+    local pending = visit.pending[id]
+    if amount < 0 then
+        visit.pending[id] = nil
+        return
+    end
+    if not pending or now - pending.time > 1 then
+        pending = { time = now, out = 0, into = 0 }
+        visit.pending[id] = pending
+    end
+    pending[side] = pending[side] + amount
+    pending.link = link or pending.link
+    local count = math.min(pending.out, pending.into)
+    if count > 0 then
+        pending.out, pending.into = pending.out - count, pending.into - count
+        if pending.out == 0 and pending.into == 0 then visit.pending[id] = nil end
+        offer(id, count, pending.link)
+    end
+end
+
+local function baseline(tab)
+    local inventory, contents = bags(), bank(tab)
+    if inventory and contents then
+        return { tab = tab, bags = inventory, bank = contents, pending = {} }
+    end
+end
+
+watcher:SetScript("OnEvent", function(_, event)
+    local tab = GetCurrentGuildBankTab()
+    if not tab or tab < 1 then visit = nil return end
+    if not visit or tab ~= visit.tab then
+        visit = nil
+        if event ~= "GUILDBANKBAGSLOTS_CHANGED" then return end
+        visit = baseline(tab)
+    elseif event == "BAG_UPDATE_DELAYED" then
+        local current = bags()
+        if not current then visit = nil return end
+        for id, count in pairs(visit.bags) do
+            match(id, "out", count - (current[id] or 0))
+        end
+        for id in pairs(current) do
+            if not visit.bags[id] then visit.pending[id] = nil end
+        end
+        visit.bags = current
+    else
+        local current, links = bank(tab)
+        if not current then visit = nil return end
+        for id, count in pairs(current) do
+            match(id, "into", count - (visit.bank[id] or 0), links[id])
+        end
+        for id in pairs(visit.bank) do
+            if not current[id] then visit.pending[id] = nil end
+        end
+        visit.bank = current
+    end
+end)
+
+function Tithe.watchBank(open)
+    -- A fresh tracking period can start without closing the bank.
+    visit = open and visit and baseline(visit.tab) or nil
+    watcher:UnregisterAllEvents()
+    if open then
+        watcher:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED")
+        watcher:RegisterEvent("BAG_UPDATE_DELAYED")
+    end
+end

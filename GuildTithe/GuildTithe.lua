@@ -47,6 +47,16 @@ function Tithe.announceDeposit(amount)
     say("The guild bank received " .. Tithe.money(amount) .. " in tribute. The Fish King bares his teeth.")
 end
 
+function Tithe.announceItem(item)
+    local gift = ("%d × %s"):format(item.count, item.name)
+    if item.unit > 0 then
+        say("The King claims " .. gift .. " for " .. Tithe.money(item.unit * item.count)
+            .. " in tribute (" .. item.priceSource .. ").")
+    else
+        say("The King claims " .. gift .. ". Set its price in /tithe offerings.")
+    end
+end
+
 local function help()
     say("/shrine opens the King's Ledger. /shrine offerings shows your Blood Offerings.")
     say("Who is the Fish King? Type /shrine king to learn the fate of Saltbell.")
@@ -56,6 +66,7 @@ local function help()
     say("/tithe reminders on or off controls the King's demands at the guild bank.")
     say("/tithe goals off hides the tithe owed and silences bank reminders. Use on to restore them.")
     say("The shrine records tribute automatically. /tithe paid 2g5s adds a missed deposit.")
+    say("Click an item in Blood Offerings to set its price. /tithe item 1g adds a missed item's total value.")
     say("Class spells reduce earnings automatically. /shrine spells 2g marks a missed cost.")
     say("/tithe exclude 1g removes a transfer. /tithe undo reverses your last manual edit.")
     say("Seek a pardon with /tithe reset daily, weekly, total or all. Past tribute stays in the ledger.")
@@ -86,6 +97,8 @@ function Tithe.change(action, value)
             fresh.reminders, fresh.hideGoals = db.reminders, db.hideGoals
             fresh.minimapAngle = db.minimapAngle
             fresh.history, fresh.lifetime = db.history, db.lifetime
+            fresh.itemPrices, fresh.itemSerial = db.itemPrices, db.itemSerial
+            fresh.afterItem, fresh.daily.afterItem, fresh.weekly.afterItem = db.itemSerial, db.itemSerial, db.itemSerial
             Tithe.clearRequests()
             GuildTitheDB = fresh
             Tithe.sync()
@@ -120,7 +133,8 @@ SlashCmdList.GUILDTITHE = function(text)
         status(action)
     elseif action == "reset" and (value == "" or value == "all" or Tithe.periodNames[value]) then
         Tithe.askReset(value == "" and "all" or value)
-    elseif action == "rate" or action == "basis" or action == "paid" or action == "exclude" or action == "spells"
+    elseif action == "rate" or action == "basis" or action == "paid" or action == "item"
+        or action == "exclude" or action == "spells"
         or action == "reminders" or action == "goals" or action == "reset"
         or (action == "undo" and value == "") then
         local problem = Tithe.change(action, value)

@@ -176,3 +176,70 @@ assert(db.daily.excluded == 500 and Tithe.income(db.daily, "gross") == -1000)
 Tithe.add(db, "received", 2000)
 assert(Tithe.due(db, "gross", "daily") == 100)
 print("Class spell deductions, corrections, upgrades and goal resets passed")
+
+-- Gold and items both pay the tithe. Only gold can offset a wallet debit.
+db = Tithe.newLedger()
+Tithe.advance(db, "daily", 1000, 100)
+Tithe.advance(db, "weekly", 1000, 900)
+Tithe.add(db, "received", 400000)
+Tithe.add(db, "loot", 400000)
+Tithe.add(db, "spent", 30000)
+Tithe.donate(db, 10000, "bank", 1001)
+db.itemPaid, db.daily.itemPaid, db.weekly.itemPaid = nil, nil, nil
+Tithe.prepare(db)
+local flask = { id = 13512, name = "Flask of Supreme Power", count = 1, unit = 10000 }
+Tithe.donate(db, 10000, "item", 1002, flask)
+Tithe.prepare(db)
+assert(db.history[2].item.name == flask.name and db.lifetime == 20000)
+for _, scope in ipairs(Tithe.scopes) do
+    local p = Tithe.period(db, scope)
+    assert(p.paid == 20000 and p.itemPaid == 10000)
+    assert(p.received == 400000 and p.spent == 30000 and Tithe.otherExpenses(p) == 20000)
+    assert(Tithe.due(db, "gross", scope) == 20000 and Tithe.due(db, "loot", scope) == 20000)
+    assert(Tithe.income(p, "net") == 380000 and Tithe.due(db, "net", scope) == 18000)
+end
+assert(Tithe.record(db, "spells", "2g1c") and Tithe.record(db, "paid", "2g1c"))
+assert(not Tithe.record(db, "paid", "2g") and Tithe.otherExpenses(db) == 0)
+assert(not Tithe.record(db, "undo") and Tithe.otherExpenses(db) == 20000)
+Tithe.resetGoal(db, "daily")
+Tithe.add(db, "received", 100000)
+assert(Tithe.due(db, "net", "daily") == 10000)
+Tithe.donate(db, 10000, "item", 1003, flask)
+assert(Tithe.due(db, "net", "daily") == 0)
+Tithe.advance(db, "daily", 1100, 100)
+assert(db.daily.itemPaid == 0 and db.weekly.itemPaid == 20000)
+assert(db.lifetime == 30000 and db.paid == 30000)
+print("Mixed gold and item offerings, net expenses and item rollovers passed")
+
+-- Editing the original stack updates the lifetime and weekly amounts.
+-- A fresh day and a pardoned total cannot inherit retroactive credit.
+local first = db.history[2]
+Tithe.resetGoal(db, "total")
+Tithe.add(db, "received", 200000)
+assert(not Tithe.reprice(db, first, 20000, "Custom"))
+assert(db.lifetime == 40000 and db.weekly.itemPaid == 30000 and db.itemPaid == 30000)
+assert(db.daily.paid == 0 and Tithe.otherExpenses(db) == 20000)
+assert(Tithe.due(db) == 20000 and Tithe.due(db, nil, "daily") == 20000)
+assert(Tithe.due(db, nil, "weekly") == 30000)
+assert(not Tithe.reprice(db, first, 0, "Unpriced"))
+assert(Tithe.due(db) == 20000 and Tithe.due(db, nil, "weekly") == 50000)
+assert(Tithe.reprice(db, first, 2^53, "Custom"))
+assert(first.amount == 0 and db.lifetime == 20000)
+
+-- Manual item credits do not require cash spending. Undo crosses a reset.
+db = Tithe.newLedger()
+Tithe.add(db, "received", 200000)
+assert(not Tithe.record(db, "item", "1g", 1500))
+assert(Tithe.due(db, "net") == 10000 and db.spent == 0 and db.itemPaid == 10000)
+Tithe.resetGoal(db, "all")
+Tithe.add(db, "received", 100000)
+Tithe.donate(db, 3000, "item", 1500, { id = 123, count = 3, unit = 1000 })
+assert(not Tithe.record(db, "undo"))
+assert(#db.history == 1 and db.lifetime == 3000)
+for _, scope in ipairs(Tithe.scopes) do
+    assert(Tithe.period(db, scope).itemPaid == 3000)
+    assert(Tithe.due(db, "net", scope) == 7000)
+end
+assert(not Tithe.reprice(db, db.history[1], 2000, "Custom"))
+assert(Tithe.due(db, "net") == 4000 and db.lifetime == 6000)
+print("Item price corrections, period boundaries and manual offering undo passed")
