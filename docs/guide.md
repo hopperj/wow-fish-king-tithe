@@ -42,7 +42,7 @@ If a gift is missing, check **Blood Offerings** before adding it with `/tithe pa
 
 Wait for the guild bank tab to load, then deposit the item and keep that tab open until your receipt appears. A flask worth **1g** pays **1g** toward each outstanding tithe. A stack of four pays **4g**. The King takes no percentage of a gift. **Gold in**, **Gold out** and **Other costs** stay the same.
 
-A saved unit price takes priority, followed by local TSM and a matching guild report when enabled. While a request is pending the shrine records Auctionator's estimate or the vendor value if available. **Set price** indicates an unpriced item. An eligible response updates the original entry once. Choose **Use guild price** to explicitly apply a cached report or request a guild value for an entry, even if you have local TSM. A manual edit or skip cancels that entry's pending adjustment.
+A manual unit price takes priority, followed by local TSM. In Query and Share modes the shrine can use the newest saved TSM report immediately and check for a newer price. If none is available it records Auctionator's estimate or the vendor value while waiting. **Set price** indicates an unpriced item. A strictly newer reply can update the pending entry in place. A manual edit or skip cancels that entry's pending adjustment. Select **Use guild price** to apply an available report or ask for one on a particular entry.
 
 1. Open **Blood Offerings** with `/tithe offerings`. Hover over an item for the price source and value per unit.
 2. Click the item and enter the price of **one** unit, such as `1g`. Choose **Save price** to recalculate that entry and remember the price for future deposits and withdrawals on this character. Other past entries keep their recorded prices.
@@ -59,13 +59,26 @@ Open **Guild prices** or type `/tithe prices`. The selected modes and sources ar
 | Mode | Behavior |
 | --- | --- |
 | Off | No communication. Local TSM can still price items. |
-| Receive only | Passively cache guild replies. Select an entry and use **Use guild price** to apply one. |
-| Query | Ask when local TSM has no price and there is no saved override. Accept the first matching reply. |
-| Share | Also answer queries for any valid item ID using your local TSM and selected source. |
+| Receive only | Save guild reports passively. Click **Use guild price** on a transfer to apply a saved value. |
+| Query | Use saved TSM prices and ask for updates. Never answer queries. |
+| Share | Also answer matching requests from local TSM or your newest saved report. Keep answers to guild requests you heard. |
 
 Both players need this build, the same guild, market and source. Select **DBMarket** for a weighted estimate, **DBRecent** for the latest snapshot estimate or **DBMinBuyout** for the snapshot minimum. TSM data may be stale. Guild responses are self-reported. Use Query or Share only in a guild you trust. The addon never sends amounts owed, balances, stack sizes or transfer directions. Guild members with compatible listeners can see the item ID, sender and request time.
 
-To test without a bank transaction, have a guildmate with TSM select **Share**. Choose **Query**, enter `4306` and click **Check guild price**. Compare the reporter and price against the sender's Silk Cloth price for that source. A request waits 20 seconds after sending. No response leaves your fallback value unchanged. Reports are cached for five minutes in memory. Hover over a priced transfer to see the source and reporting player. The read timestamp tells you when the player checked TSM. The age of TSM's snapshot is unknown. Changing source, mode or guild clears outstanding requests and cached reports. A reload clears them too. Committed ledger entries persist.
+### Saved prices and offline readers
+
+Select an item ID in **Guild prices** and hover over **Saved prices** for the latest observation per original reader, ordered by time. Click it to print the same list privately. The timestamp is when that player read TSM. The TSM snapshot itself may be older. Hover over a transfer in **Blood Offerings** to see the original reader, date and any relay.
+
+With a missing local TSM price, the best saved report applies immediately in Query or Share mode. A guild lookup can improve the estimate during the next 20 seconds. A newer read wins even if its price is lower. Equal times keep the current value. Later checks do not revalue completed entries. Requests for the same item are grouped and limited to one per minute.
+
+Each character saves prices separately by guild, market, item and TSM source. The book keeps up to 32 readers per item and 1,000 item/source combinations across guilds, evicting older data at capacity. No age cutoff applies, so check dates on rarely traded items. Changing modes or reloading clears pending messages. Saved reports survive. Earlier versions had no persistent guild price book. Recording starts with this version.
+
+**Test with three guildmates**
+
+1. On Y with TSM and X without TSM, select **Share** and **DBMarket**. Have X enter `4306` and click **Check guild price**. Verify Y's price and read time on X.
+2. Have Y go offline and X run `/reload`. X must remain online in Share mode.
+3. On Z without TSM, select **Query** or **Share** with the same source and check `4306`. Z should see Y's original price and date via X, unless Z has a newer price. Try a Silk Cloth deposit or withdrawal and inspect the tooltip.
+4. If everyone holding a saved price is offline, Z keeps its existing estimate. The addon has no central server and cannot query an offline client.
 
 ## Who is the Fish King?
 

@@ -4,9 +4,11 @@
 
 The Fish King demands his tithe. This World of Warcraft Forever addon tracks your earnings, counts gold and items deposited in the guild bank as tribute and shows what the Crown still claims. You set the rate. Each character's ledger stays private, and the shrine never moves gold or items or posts in guild chat.
 
-## Guild price edition · 0.10.0
+## Guild price edition · 0.11.0
 
-Use the same build on both characters. Open **Guild prices** at the bottom of the shrine or type `/tithe prices`. Communication starts off. A guildmate with TSM chooses **Share**. Choose **Query** to get a price when local TSM is missing. Use the same source on both characters, normally **DBMarket**. Enter item ID `4306` to check Silk Cloth without touching the bank.
+Install this build on participating characters. Open **Guild prices** or type `/tithe prices`. Communication starts off. Choose **Share** to request and answer prices, even without TSM. Choose **Query** to request prices without replying. Use the same TSM source, normally **DBMarket**. Enter `4306` to check Silk Cloth. Hover over **Saved prices** for each player's latest TSM read.
+
+A character without TSM can answer from saved prices when the original reader goes offline. The original reader and timestamp travel with the price. A newer report can correct a pending entry during its 20-second request window. Older or equal reports leave it alone. The timestamp records when a player read TSM. TSM's underlying data may be older.
 
 **Withdrawals deduct full item value** from your own tribute, even when this increases the amount owed. Choose **Log only** on the pricing page before withdrawing to record future withdrawals without a deduction. Items never change wallet income. Only item IDs and price information are exchanged, along with identifiers and timing for matching requests. No personal balances or transaction records are transmitted. See the [player guide](docs/guide.md) for details.
 

@@ -273,7 +273,8 @@ local function donations(page)
             GameTooltip:AddLine(item.withdrawal and (item.logOnly and "Withdrawal (logged only)" or "Withdrawal") or "Deposit")
             GameTooltip:AddLine(item.priceSource .. "   •   " .. Tithe.money(item.unit) .. " each", 1, 1, 1)
             if item.reporter then
-                GameTooltip:AddLine("Reported by " .. item.reporter .. " on " .. date("%Y-%m-%d %H:%M", item.readAt))
+                GameTooltip:AddLine("TSM read by " .. item.reporter .. " on " .. date("%Y-%m-%d %H:%M:%S", item.readAt))
+                if item.relay then GameTooltip:AddLine("Relayed by " .. item.relay) end
                 GameTooltip:AddLine("TSM snapshot age unknown.")
             end
             GameTooltip:AddLine("Click to set the King's price.")
@@ -441,8 +442,8 @@ local function guildPrices(page)
     local prices = Tithe.prices
     label(page, 10, 16, gold .. "Guild prices|r", "GameFontNormalLarge")
     local provider = label(page, 510, 16, "", nil, true)
-    label(page, 10, 43, "Query asks for item IDs. Share also answers using your TSM.")
-    label(page, 10, 61, muted .. "Guild only. No counts, directions, income or balances are sent.|r", "GameFontHighlightSmall")
+    label(page, 10, 43, "Share answers from TSM or saved reports, even without TSM.")
+    label(page, 10, 61, muted .. "Guild only. Prices include the original reader and time. Your ledger stays private.|r", "GameFontHighlightSmall")
     local modes, choices = {}, {}
     local function selection(b, selected)
         b:SetEnabled(not selected)
@@ -463,7 +464,7 @@ local function guildPrices(page)
             end)
         choices[key].selected = rule(page, 10 + (i - 1) * 169, 161, 163)
     end
-    label(page, 10, 177, muted .. "Auto uses local TSM first. Guild replies can be stale or incorrect.|r", "GameFontHighlightSmall")
+    label(page, 10, 177, muted .. "Saved prices show read times. The TSM snapshot may be older.|r", "GameFontHighlightSmall")
     local toggle = button(page, 10, 194, 500, "", function()
         local cfg = prices.settings()
         cfg.logOnly = not cfg.logOnly
@@ -477,8 +478,39 @@ local function guildPrices(page)
     page:SetScript("OnHide", function() id:ClearFocus() end)
     button(page, 192, 231, 177, "Check guild price", lookup)
     button(page, 378, 231, 132, "Offerings", function() Tithe.open("donations") end)
-    local result = label(page, 10, 287, "")
-    result:SetWidth(500)
+    local saved = button(page, 378, 274, 132, "Saved prices", function()
+        local itemID = tonumber(id:GetText()) or prices.displayID
+        local reports = itemID and prices.reports(itemID)
+        if not reports then
+            print("Blood Shrine   No saved prices for this item and source.")
+            return
+        end
+        print("Blood Shrine   " .. prices.source() .. "   Item " .. itemID .. "   Latest TSM reads")
+        for _, r in ipairs(reports) do
+            print(date("%Y-%m-%d %H:%M:%S", r.time) .. "   " .. r.sender ..
+                (r.via and (" via " .. r.via) or "") .. "   " .. Tithe.money(r.unit))
+        end
+    end)
+    saved:SetScript("OnEnter", function(self)
+        local itemID = tonumber(id:GetText()) or prices.displayID
+        local reports = itemID and prices.reports(itemID)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(itemID and (prices.source() .. "  •  Item " .. itemID) or "Saved prices")
+        if not reports then
+            GameTooltip:AddLine("Enter an item ID to see its saved reports.")
+        else
+            GameTooltip:AddLine("Latest TSM reads. Click to print locally.")
+            for _, r in ipairs(reports) do
+                local via = r.via and (" via " .. r.via) or ""
+                GameTooltip:AddDoubleLine(r.sender .. via .. "   " .. date("%Y-%m-%d %H:%M:%S", r.time),
+                    Tithe.money(r.unit), 1, 1, 1, 1, 0.84, 0.55)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    saved:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local result = label(page, 10, 287, "", "GameFontHighlightSmall")
+    result:SetWidth(359)
     result:SetJustifyH("LEFT")
     function page:update()
         local m, cfg = prices.mode(), prices.settings()
@@ -487,13 +519,13 @@ local function guildPrices(page)
         for key, b in pairs(choices) do selection(b, key == cfg.code) end
         note:SetText(({
             [0]="Off. Only local prices are used.",
-            "Receive only. Click an offering to apply a cached guild price.",
-            "Query. Missing TSM prices trigger requests and apply the first valid reply.",
-            "Share. Query is on. You also answer matching requests if TSM has a price.",
+            "Receive only. Click an offering to apply a saved guild price.",
+            "Query. Use saved prices while waiting for newer reports. No replies sent.",
+            "Share. Query is on. You can relay a saved price when its reader is offline.",
         })[m])
         toggle:SetText(cfg.logOnly and "New withdrawals  •  Log only     (click to deduct)" or
             "New withdrawals  •  Deduct full value     (click to log only)")
-        result:SetText(prices.status or "Check an item such as 4306 (Silk Cloth). Reports last 5 minutes.")
+        result:SetText(prices.status or "Check an item such as 4306 (Silk Cloth). Saved prices survive reloads.")
     end
 end
 

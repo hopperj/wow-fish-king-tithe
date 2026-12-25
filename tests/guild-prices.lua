@@ -1,11 +1,12 @@
--- Run from the repository root with Lua 5.1. Two isolated addon instances
+-- Run from the repository root with Lua 5.1. Isolated addon instances
 -- exchange real wire payloads over a simulated guild channel.
 local clock = 100
 local function step(dt) clock = clock + dt end
-local function client(name, hasTSM)
+local function client(name, hasTSM, saved)
     local e = setmetatable({ name = name, guild = "Harbor", frames = {}, out = {},
         bags = 12, stock = 0, tab = 1, unit = 225, vendor = 10, links = true }, {__index = _G})
     e._G = e
+    e.date = os.date
     e.Enum = { BagIndex = { Backpack = 0 }, SendAddonMessageResult = { Success = 0 },
         RegisterAddonMessagePrefixResult = { Success = 0 } }
     e.WOW_PROJECT_ID, e.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 42, 0
@@ -64,7 +65,7 @@ local function client(name, hasTSM)
     for _, mod in ipairs({"Ledger", "GuildPrices", "Items"}) do
         setfenv(assert(loadfile("GuildTithe/"..mod..".lua")), e)("GuildTithe", t)
     end
-    e.t, e.p, e.db = t, t.prices, t.newLedger()
+    e.t, e.p, e.db = t, t.prices, saved or t.newLedger()
     e.GuildTitheDB = e.db
     e.fire("PLAYER_ENTERING_WORLD")
     function e.bag(n) e.bags = e.bags+n e.fire("BAG_UPDATE_DELAYED") end
@@ -166,6 +167,7 @@ x.links=true x.bank(0)
 assert(#x.db.history==2)
 x.p.configure(2)
 x.p.lookup("4306") x.tick()
+assert(x.p.cached(4306).own and x.p.cached(4306).sender=="X")
 b.receive(x.out[1],"X") step(3) b.tick()
 x.receive(b.out[#b.out],"Ben")
 assert(x.p.cached(4306).unit==225 and #x.db.history==2)
@@ -192,3 +194,87 @@ assert(y.db.lifetime==-900 and y.t.otherExpenses(y.db)==0 and y.t.due(y.db)==900
 y.db.rate=0
 assert(y.t.due(y.db)==0)
 print("Unpriced withdrawal, asynchronous valuation, rate zero and daily reset passed")
+
+-- X and Z lack TSM. Y supplies a direct report, then goes offline.
+local X, Y = client("Xavier",false), client("Yvonne",true)
+X.p.configure(2)
+Y.p.configure(3)
+X.bag(-1) X.bank(1) X.tick()
+Y.receive(X.out[1],"Xavier")
+local firstRead = Y.GetServerTime()
+step(3) Y.tick()
+X.receive(Y.out[1],"Yvonne")
+assert(X.db.paid==225 and X.p.cached(4306).time==firstRead)
+assert(Y.p.cached(4306).time==firstRead and Y.p.cached(4306).own)
+Y=nil
+step(3*86400)
+X=client("Xavier",false,X.db) -- frame timers and session data were lost
+assert(X.p.cached(4306).time==firstRead)
+X.p.configure(3)
+local Z=client("Zoe",false)
+Z.p.configure(2)
+Z.stock=2 Z.t.watchBank(false) Z.t.watchBank(true) Z.bank(0)
+Z.bank(-2) Z.bag(2) Z.tick()
+X.receive(Z.out[1],"Zoe")
+step(6) X.tick()
+assert(#X.out==1 and X.out[1]:match("^1|H|") and X.out[1]:match("|225|"..firstRead.."|Yvonne%-Realm$"))
+local relay=X.out[1]
+Z.receive(relay:gsub("|225|%d+|","|225|9999999999|"),"Xavier")
+Z.receive(relay.."|bad","Xavier")
+Z.receive(relay:gsub("|225|%d+|","|225|0|"),"Xavier")
+assert(Z.db.paid==-20 and not Z.p.cached(4306))
+Z.receive(relay,"Xavier")
+local withdrawal=Z.db.history[1].item
+assert(withdrawal.reporter=="Yvonne-Realm" and withdrawal.relay=="Xavier-Realm")
+assert(withdrawal.readAt==firstRead and Z.db.paid==-450)
+assert(#Z.p.reports(4306)==1 and #Z.db.history==1)
+print("X saved Y's price, reloaded and answered Z's withdrawal three days later with Y offline")
+
+-- The first reply need not be the newest. A later direct price can be
+-- lower. Late stale or same-time relays must never undo the improvement.
+local N=client("Newer",true)
+N.p.configure(3)
+N.unit=175
+N.receive(Z.out[1],"Zoe")
+local newerRead=N.GetServerTime()
+step(3) N.tick()
+Z.receive(N.out[1],"Newer")
+Z.receive(relay,"Xavier")
+Z.receive(relay:gsub("|225|%d+|","|800|"..newerRead.."|"),"Xavier")
+assert(Z.db.paid==-350 and #Z.db.history==1 and withdrawal.readAt==newerRead)
+assert(#Z.p.reports(4306)==2 and Z.p.cached(4306).sender=="Newer-Realm")
+step(90)
+Z=client("Zoe",false,Z.db)
+Z.bag(-1) Z.bank(1) Z.tick()
+assert(Z.db.paid==-175 and Z.db.history[2].item.unit==175)
+X.receive(Z.out[1],"Zoe") step(6) X.tick()
+assert(#X.out==2)
+Z.receive(X.out[2],"Xavier")
+assert(Z.db.paid==-175 and Z.p.cached(4306).time==newerRead)
+assert(Z.db.history[2].item.reporter=="Newer-Realm")
+assert(Z.t.askPrice(Z.db.history[2]) and Z.db.paid==-175)
+Z.p.configure(2,"B")
+assert(not Z.p.cached(4306))
+Z.p.configure(2,"M")
+assert(Z.p.cached(4306).unit==175)
+Z.guild="Elsewhere"
+Z.p.configure(3)
+assert(not Z.p.cached(4306))
+print("Newest observation wins in either order, ties stick, and persisted guild/source partitions passed")
+
+-- Unsolicited traffic cannot reprice transactions. A Share client that
+-- heard another member's question can keep the answer without a ledger edit.
+local watcher, asker, provider = client("Watcher",false), client("Asker",false), client("Provider",true)
+watcher.p.configure(3) asker.p.configure(2) provider.p.configure(3)
+asker.p.lookup("4306") asker.tick()
+watcher.receive(asker.out[1],"Asker")
+provider.receive(asker.out[1],"Asker") step(3) provider.tick()
+watcher.receive(provider.out[1],"Provider")
+assert(watcher.p.cached(4306).sender=="Provider-Realm" and #watcher.db.history==0)
+watcher.p.configure(2)
+watcher.receive(asker.out[1],"Asker") step(6) watcher.tick()
+assert(#watcher.out==0)
+watcher.db.itemPrices[4306]=333
+watcher.bag(-1) watcher.bank(1)
+assert(watcher.db.paid==333 and watcher.db.history[1].item.priceSource=="Custom")
+print("Observed question and reply, opt-in relay permission and manual priority passed")

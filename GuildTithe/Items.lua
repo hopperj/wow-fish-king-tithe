@@ -8,10 +8,10 @@ local prices = Tithe.prices
 -- Store the price used for each offering. Future scans must never rewrite
 -- the value of something already given to the guild.
 local function automaticPrice(id, link, vendor)
-    local localPrice = prices.read(id, prices.settings().code)
-    if localPrice then return localPrice, "TSM " .. prices.source() end
+    local direct = prices.localReport(id)
+    if direct then return direct.unit, "TSM " .. prices.source(), direct end
     local report = prices.cached(id, true)
-    if report then return report.unit, "Guild " .. prices.source(), report end
+    if report then return report.unit, "Saved " .. prices.source(), report end
     local api = Auctionator and Auctionator.API and Auctionator.API.v1
     local lookup = api and ((link and api.GetAuctionPriceByItemLink) or api.GetAuctionPriceByItemID)
     if lookup then
@@ -28,9 +28,11 @@ end
 local function remember(item, report)
     item.reporter = report and report.sender
     item.readAt = report and report.time
+    item.relay = report and report.via
 end
 
 function Tithe.applyGuildPrice(entry, report)
+    if entry.item.readAt and entry.item.readAt >= report.time then return false end
     local problem = Tithe.reprice(GuildTitheDB, entry, report.unit, "Guild " .. prices.source())
     if problem then return false end
     remember(entry.item, report)
@@ -39,11 +41,13 @@ end
 
 local function needsQuote(source)
     return source == "Vendor" or source == "Auctionator" or source == "Unpriced"
+        or source:match("^Saved ")
 end
 
 function Tithe.askPrice(entry)
     local record = prices.cached(entry.item.id)
     if record then
+        if entry.item.readAt and entry.item.readAt >= record.time then return "This entry already has an equal or newer price." end
         Tithe.sync()
         prices.cancel(entry)
         if not Tithe.applyGuildPrice(entry, record) then return "That stack value is too large." end

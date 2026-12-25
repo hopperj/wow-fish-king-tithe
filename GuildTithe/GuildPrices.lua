@@ -7,7 +7,7 @@ Tithe.prices = Prices
 local prefix = "FishTitheP1"
 local frame = CreateFrame("Frame")
 local sources = { M = "DBMarket", B = "DBMinBuyout", R = "DBRecent" }
-local queue, waiting, cache, recent = {}, {}, {}, {}
+local queue, waiting, recent, heard = {}, {}, {}, {}
 local scope, market, registered, lastSend
 local nextTick, serial = 0, 0
 local function status(text)
@@ -51,9 +51,10 @@ local function identity()
 end
 
 local function clear()
-    queue, waiting, cache, recent = {}, {}, {}, {}
+    queue, waiting, recent, heard = {}, {}, {}, {}
     frame:SetScript("OnUpdate", nil)
     Prices.status = nil
+    Prices.displayID = nil
 end
 
 local function mode()
@@ -104,10 +105,76 @@ local function trim(tbl, now, max)
     return n < max
 end
 
-function Prices.cached(id, requested)
+-- Saved per character, separate from the ephemeral network queue. Keep one
+-- observation per original reporter, ordered newest first. Never use relay
+-- arrival time for ordering. Equal times preserve the previous winner.
+local function bookKey(id)
+    return scope .. "/" .. Prices.settings().code .. "/" .. id
+end
+
+local function saveReport(id, record)
+    local cfg = Prices.settings()
+    cfg.reports = cfg.reports or {}
+    local book, key = cfg.reports, bookKey(id)
+    local rows = book[key]
+    if not rows then
+        -- Bound disk usage even if a listener sees many different items.
+        if (cfg.keys or 0) >= 1000 then
+            local oldest
+            for k, list in pairs(book) do
+                if not oldest or list[1].time < book[oldest][1].time then oldest = k end
+            end
+            if oldest then book[oldest] = nil end
+        else
+            cfg.keys = (cfg.keys or 0) + 1
+        end
+        rows = {}
+        book[key] = rows
+    end
+    for i, prior in ipairs(rows) do
+        if prior.sender == record.sender then
+            if prior.time >= record.time then return rows[1] end
+            table.remove(rows, i)
+            break
+        end
+    end
+    local pos = #rows + 1
+    while pos > 1 and rows[pos - 1].time < record.time do pos = pos - 1 end
+    table.insert(rows, pos, record)
+    rows[33] = nil
+    return rows[1]
+end
+
+function Prices.reports(id)
     if mode() == 0 then return end
-    local record = cache[id]
-    if record and record.expires > GetTime() and (not requested or record.requested) then return record end
+    local book = Prices.settings().reports
+    return book and book[bookKey(id)]
+end
+
+function Prices.cached(id, automatic)
+    if automatic and mode() < 2 then return end
+    local rows = Prices.reports(id)
+    return rows and rows[1]
+end
+
+local function playerName()
+    local name = UnitName("player")
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+    return realm and realm ~= "" and (name .. "-" .. realm) or name
+end
+
+function Prices.localReport(id)
+    local unit = Prices.read(id, Prices.settings().code)
+    if not unit then return end
+    local report = { unit = unit, sender = playerName(), time = GetServerTime(), own = true }
+    if mode() > 0 then saveReport(id, report) end
+    return report
+end
+
+local function describe(id, report)
+    local via = report.via and (" via " .. report.via) or ""
+    return ("Item %d   %s each   %s%s\nTSM read %s"):format(id,
+        Tithe.money(report.unit), report.sender, via, date("%Y-%m-%d %H:%M:%S", report.time))
 end
 
 -- A pending request can belong to several separate stacks. Apply one
@@ -132,7 +199,10 @@ local function tick()
     for id, w in pairs(waiting) do
         if w.expires <= now then
             waiting[id] = nil
-            status("No guild reply for item " .. id .. ". Kept the existing price.")
+            if not w.answered then
+                local prior = Prices.cached(id)
+                status(prior and describe(id, prior) or ("No guild reply for item " .. id .. ". Kept the existing price."))
+            end
         end
     end
     if not next(waiting) and not queue[1] then frame:SetScript("OnUpdate", nil) return end
@@ -144,9 +214,17 @@ local function tick()
             if job.expires <= now or job.scope ~= scope then return end
             if job.kind == "Q" then
                 if m < 2 or not w or w.token ~= job.token or (not w.preview and not next(w.entries)) then return end
-            elseif m ~= 3 or not Prices.available() then return end
-            local text = table.concat({"1", job.kind, market, GetServerTime(), job.token,
-                job.id, Prices.settings().code, job.price or 0}, "|")
+            elseif m ~= 3 then return end
+            local report = job.report
+            -- P retains the original direct-response format. H is a historical
+            -- answer. Old builds ignore H instead of interpreting it as fresh.
+            local stamp = job.kind == "P" and report.time or GetServerTime()
+            local text = table.concat({"1", job.kind, market, stamp, job.token,
+                job.id, Prices.settings().code, report and report.unit or 0}, "|")
+            if job.kind == "H" then
+                text = text .. "|" .. report.time .. "|" .. report.sender
+            end
+            if #text > 220 then return end
             lastSend = now
             local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, text, "GUILD")
             if not ok or not success(result, Enum.SendAddonMessageResult) then
@@ -155,7 +233,8 @@ local function tick()
             end
             if job.kind == "Q" then
                 w.sent, w.expires = true, now + 20
-                status("Requested item " .. job.id .. ". Waiting up to 20 seconds.")
+                local saved = Prices.cached(job.id)
+                status(saved and describe(job.id, saved) or ("Requested item " .. job.id .. ". Waiting up to 20 seconds."))
             else
                 status("Answered a guild request for item " .. job.id .. ".")
             end
@@ -164,11 +243,12 @@ local function tick()
     end
 end
 
-local function enqueue(kind, id, token, price)
+local function enqueue(kind, id, token, report)
     if #queue >= 30 then return end
     local now = GetTime()
-    queue[#queue + 1] = { kind = kind, id = id, price = price, token = token, scope = scope,
-        ready = now + (price and (0.5 + math.random() * 2) or 0), expires = now + (price and 14 or 35) }
+    local delay = kind == "Q" and 0 or ((kind == "H" and 3 or 0.5) + math.random() * 2)
+    queue[#queue + 1] = { kind = kind, id = id, report = report, token = token, scope = scope,
+        ready = now + delay, expires = now + (report and 14 or 35) }
     frame:SetScript("OnUpdate", tick)
     return true
 end
@@ -180,7 +260,10 @@ function Prices.request(entry, previewID)
     local w = waiting[id]
     if not w or w.expires <= now then
         local key = "Q" .. id
-        if not trim(recent, now, 200) or recent[key] then return status("Please wait before requesting again.") end
+        if not trim(recent, now, 200) or recent[key] then
+            if previewID or not Prices.cached(id) then status("Please wait before requesting again.") end
+            return
+        end
         serial = serial + 1
         local token = GetServerTime() .. "-" .. math.random(100000, 999999) .. "-" .. serial
         if not enqueue("Q", id, token) then return status("Price queue full. Try again shortly.") end
@@ -194,10 +277,11 @@ end
 function Prices.lookup(text)
     local id = tonumber(text:match("^%s*(%d+)%s*$") or text:match("item:(%d+)"))
     if not id or id < 1 or id > 9999999 then return status("Enter an item ID, for example 4306.") end
-    local record = Prices.cached(id)
+    Prices.displayID = id
+    local record = Prices.localReport(id) or Prices.cached(id)
     if record then
-        return status(("Item %d from %s, %s each (%ds ago)"):format(id, record.sender,
-            Tithe.money(record.unit), math.max(0, GetServerTime() - record.time)))
+        if mode() >= 2 and not waiting[id] then Prices.request(nil, id) end
+        return status(describe(id, record))
     end
     if mode() < 2 then return status("No cached report. Select Query or Share to ask the guild.") end
     if Prices.request(nil, id) then status("Queued guild request for item " .. id .. ".") end
@@ -209,51 +293,65 @@ local function receive(body, channel, sender)
         or type(sender) ~= "string" or #sender > 100 then return end
     local m = mode()
     if m == 0 or sender:match("^[^-]+") == UnitName("player") then return end
-    local kind, tag, stamp, token, id, code, price = body:match(
-        "^1|([QP])|(%d+%.%d+%.[AH])|(%d+)|(%d+%-%d+%-%d+)|(%d+)|([MBR])|(%d+)$")
+    local kind, tag, stamp, token, id, code, price, extra = body:match(
+        "^1|([QPH])|(%d+%.%d+%.[AH])|(%d+)|(%d+%-%d+%-%d+)|(%d+)|([MBR])|(%d+)(.*)$")
     if not kind or tag ~= market or #token > 32 or #id > 7 or #stamp > 10 or #price > 12
-        or code ~= Prices.settings().code then return end
+        or code ~= Prices.settings().code or (kind ~= "H" and extra ~= "") then return end
     id, stamp, price = tonumber(id), tonumber(stamp), tonumber(price)
     local age, now = GetServerTime() - stamp, GetTime()
-    if id < 1 or age < -5 or age > 30 then return end
+    if id < 1 or age < -2 or age > 30 then return end
+    -- Small client clock differences must not create future observations.
+    stamp = math.min(stamp, GetServerTime())
     if kind == "Q" then
-        if m ~= 3 or price ~= 0 or not Prices.available() or #queue >= 30 then return end
+        if m ~= 3 or price ~= 0 or #queue >= 30 then return end
         local key = sender .. "/" .. id
         if not trim(recent, now, 200) or recent[key] or recent[sender] then return end
         recent[key], recent[sender] = { expires = now + 60 }, { expires = now + 0.8 }
-        local unit = Prices.read(id, code)
-        if unit then enqueue("P", id, token, unit) end
+        if trim(heard, now, 100) then heard[token] = { id = id, expires = now + 20 } end
+        local direct = Prices.localReport(id)
+        local best = direct or Prices.cached(id)
+        if best then enqueue(direct and "P" or "H", id, token, best) end
         return
     end
     if price < 1 then return end
+    local record = { unit = price, sender = sender, time = stamp }
+    if kind == "H" then
+        local observed, origin = extra:match("^|(%d+)|([^|%c%s]+)$")
+        if not observed or #observed > 10 or #origin > 100 then return end
+        observed = tonumber(observed)
+        if observed < 1 or observed > stamp or origin == playerName() then return end
+        record.time, record.sender, record.via = observed, origin, sender
+    end
     local w = waiting[id]
     local requested = w and w.sent and w.token == token and w.expires > now
     if not requested then
         if m == 3 then
             for i = #queue, 1, -1 do
                 local job = queue[i]
-                if job.kind == "P" and job.id == id and job.token == token and job.price == price then
+                if job.report and job.id == id and job.token == token and record.time >= job.report.time
+                    and (job.kind == "H" or (kind == "P" and job.report.unit == price)) then
                     table.remove(queue, i)
                 end
             end
         end
-        if m ~= 1 then return end
+        -- Sharing peers can remember a response to another player's observed
+        -- request. Only replies to our own request can touch our ledger.
+        local query = heard[token]
+        if m ~= 1 and not (m == 3 and query and query.id == id and query.expires > now) then return end
     end
-    if not trim(cache, now, 100) and not cache[id] then
-        if not requested then return end
-        cache[next(cache)] = nil
-    end
-    if not requested and cache[id] and cache[id].time >= stamp then return end
-    local record = { unit = price, sender = sender, time = stamp, requested = requested or false, expires = now + 300 }
-    cache[id] = record
+    local best = saveReport(id, record)
     if requested then
-        waiting[id] = nil
+        -- Keep the window open. A slower answer can carry a newer price.
+        w.answered = true
         Tithe.sync()
         for entry in pairs(w.entries) do
-            if Tithe.applyGuildPrice(entry, record) then Tithe.announceItem(entry.item, true) end
+            if Tithe.applyGuildPrice(entry, best) then Tithe.announceItem(entry.item, true) end
         end
     end
-    status(("Item %d from %s, %s each"):format(id, sender, Tithe.money(price)))
+    if requested or m == 1 or Prices.displayID == id then
+        Prices.displayID = id
+        status(describe(id, best))
+    end
 end
 
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
